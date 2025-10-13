@@ -15,6 +15,22 @@ noreturn void start_kernel(void)
 	printk("SBI machine imp id: %lu\n", sbi_get_mimpid().value);
 
 	/* Lab1 Task3 */
+	// 打印 S 模式状态寄存器、使能寄存器和挂起寄存器
+	printk("sstatus: 0x%lx\n", csr_read(0x100));//0x100
+	printk("sie: 0x%lx\n", csr_read(0x104));//0x104
+	printk("sip: 0x%lx\n", csr_read(0x144));//0x144
+
+	// 只使能 S 模式软件中断
+	csr_write(0x104, SIE_SSIE);
+
+	// 使能 S 模式全局中断
+	csr_set(0x100, SSTATUS_SIE);
+
+	// 触发一次软件中断
+	csr_set(0x144, SIP_SSIP);
+
+
+	/* Lab1 Task3 */
 
 	uint64_t num_loops = 10000;
 	uint64_t time_start = clock();
@@ -28,5 +44,12 @@ noreturn void start_kernel(void)
 
 	/* Lab1 Task4 */
 
+
+	csr_set(0x104, SIE_STIE); // 使能 S 模式下的定时器中断
+	sbi_set_timer(0);          // 立即触发一次定时器中断
+
+
+
+	
 	__builtin_unreachable();
 }

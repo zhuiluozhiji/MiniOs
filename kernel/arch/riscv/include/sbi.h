@@ -13,25 +13,34 @@
 #define SIP_SSIP (1UL << 1)
 #define SIP_STIP (1UL << 5)
 #define SIP_SEIP (1UL << 9)
-
-#define csr_read(csr)                           \
-	({                                      \
-		uint64_t __v;                   \
-		asm volatile(/* Lab1 Task3 */); \
-		__v;                            \
-	})
-
-#define csr_write(csr, val)                     \
-	({                                      \
-		uint64_t __v = (uint64_t)(val); \
-		asm volatile(/* Lab1 Task3 */); \
-	})
-
+    // 读取 CSR 寄存器 csr 的值到 __v 中
+#define csr_read(csr) \
+({ \
+    uint64_t __v; \
+    asm volatile("csrr %0, " #csr \
+        : "=r"(__v)); \
+    __v; \ 
+})
+	// 将 __v 的值写入 CSR 寄存器 csr
+#define csr_write(csr, val) \
+({ \
+	uint64_t __v = (uint64_t)(val); \
+	asm volatile(\
+			"csrw " #csr ", %0" \
+			: \
+			: "r" (__v) \
+			: "memory" \
+			/* Lab1 Task3 */); \
+})
+		// 将 __v 中的位在 CSR 寄存器 csr 中置位，不影响其他位
 #define csr_set(csr, val)                       \
 	({                                      \
 		uint64_t __v = (uint64_t)(val); \
-		asm volatile(/* Lab1 Task3 */); \
+		asm volatile(/* Lab1 Task3 */"csrs %0, %1" ::"i"(csr), "r"(__v)); \
 	})
+
+
+
 
 #define SBI_SUCCESS 0
 #define SBI_ERR_FAILED -1
