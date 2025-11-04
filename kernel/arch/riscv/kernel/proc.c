@@ -75,37 +75,28 @@ void switch_to(struct task_struct *next)
 
 struct task_struct *copy_process(struct task_struct *old)
 {
-    // 1️⃣ 申请 task_struct 空间
+    // 1 申请 task_struct 空间
     struct task_struct *new_task = kmem_cache_alloc(task_cache);
     if (!new_task)
         return NULL;
-
-    // 2️⃣ 初始化结构体
-    if (old == NULL) {
-        // 创建新进程（如 init 或内核线程）
-        memset(new_task, 0, sizeof(struct task_struct));
-    } else {
-        // 复制父进程的任务信息
-        memcpy(new_task, old, sizeof(struct task_struct));
-    }
-
-    // 3️⃣ 为新进程分配独立内核栈
+    memset(new_task, 0, sizeof(struct task_struct));
+    // 3 为新进程分配独立内核栈
     new_task->stack = alloc_page();
     if (!new_task->stack) {
         kmem_cache_free(task_cache, new_task);
         return NULL;
     }
 
-    // 4️⃣ 生成唯一进程号
+    //  生成唯一进程号
     new_task->pid = create_pid();
 
-    // 5️⃣ 初始化调度与状态信息
+    //  初始化调度与状态信息
     new_task->state = TASK_RUNNING;      // 设置为就绪态
     new_task->se.runtime = TIME_SLICE;   // 分配一个时间片
     new_task->thread.sp = 0;             // 清空线程上下文寄存器信息
     new_task->thread.ra = 0;
 
-    // 6️⃣ 将进程挂入全局任务链表末尾
+    //  将进程挂入全局任务链表末尾
     list_add_tail(&new_task->list, &task_list);
 
     LOG_DEBUG("New task created [PID = %d]\n", new_task->pid);
