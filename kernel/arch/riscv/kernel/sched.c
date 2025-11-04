@@ -21,25 +21,20 @@ void schedule(void)
     struct task_struct *candidate = NULL;
     struct list_head *node, *tmp;
 
-    // 步骤1：移除所有非当前的死亡进程
+    // 合并：清理死亡进程并查找下一个可运行进程
     list_for_each_safe(node, tmp, &task_list) {
         struct task_struct *tsk = list_entry(node, struct task_struct, list);
         if (tsk->state == TASK_DEAD && tsk != current) {
             list_del(&tsk->list);
             release_task(tsk);
+        } else if (!candidate && tsk->state == TASK_RUNNING) {
+            candidate = tsk;
         }
     }
 
-    // 步骤2：如果当前进程已死亡，直接切换到下一个可运行进程
+    // 如果当前进程死亡，直接切换
     if (current->state == TASK_DEAD) {
         release_task(current);
-        list_for_each(node, &task_list) {
-            struct task_struct *tsk = list_entry(node, struct task_struct, list);
-            if (tsk->state == TASK_RUNNING) {
-                candidate = tsk;
-                break;
-            }
-        }
         if (candidate) {
             LOG_DEBUG("Switching to [PID = %" PRIu64 "]\n", candidate->pid);
             switch_to(candidate);
@@ -55,7 +50,8 @@ void schedule(void)
             current->se.sum_exec_runtime += interval;
             interrupt_restore(&irq_state);
             return;
-        } else {
+        } 
+        else {
             current->se.sum_exec_runtime += current->se.runtime;
             current->se.runtime = 0;
         }
