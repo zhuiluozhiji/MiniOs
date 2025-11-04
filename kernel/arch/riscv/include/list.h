@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+
+
 /**
  * @brief 获取包含指定成员的结构体指针
  * @param ptr 成员指针
@@ -63,6 +65,14 @@ static inline void INIT_LIST_HEAD(struct list_head *list)
 static inline void list_add(struct list_head *new, struct list_head *head)
 {
 	/* Lab2 Task1 */
+    /* Lab2 Task1 */
+    // head 后一个节点 与 new 的连接
+    new->next = head->next;
+    head->next->prev = new;
+    // 处理 head 和 new 的 连接
+    head->next = new;
+    new->prev = head;
+	
 }
 
 /**
@@ -73,6 +83,12 @@ static inline void list_add(struct list_head *new, struct list_head *head)
 static inline void list_add_tail(struct list_head *new, struct list_head *head)
 {
 	/* Lab2 Task1 */
+    //  head前节点 于 new 
+    head->prev->next = new;
+    new->prev = head->prev;
+    // 连接 head 和 new
+    new->next = head;
+    head->prev = new;
 }
 
 /**
@@ -82,6 +98,8 @@ static inline void list_add_tail(struct list_head *new, struct list_head *head)
 static inline void list_del(struct list_head *entry)
 {
 	/* Lab2 Task1 */
+    entry->prev->next = entry->next;
+    entry->next->prev = entry->prev;
 }
 
 /**
@@ -92,6 +110,8 @@ static inline void list_del(struct list_head *entry)
 static inline int list_empty(const struct list_head *head)
 {
 	/* Lab2 Task1 */
+	if(head == head->next) return 1;
+	else return 0;
 }
 
 /**
@@ -99,7 +119,9 @@ static inline int list_empty(const struct list_head *head)
  * @param pos 循环变量
  * @param head 链表头
  */
-#define list_for_each(pos, head) for (pos;;) /* Lab2 Task1 */
+#define list_for_each(pos, head) \
+	for (pos = (head)->next; pos != (head); pos = pos->next)
+// lab2 task1
 
 /**
  * @brief 安全遍历链表（允许删除）

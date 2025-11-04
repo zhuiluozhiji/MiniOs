@@ -12,7 +12,7 @@
 
 /** 默认日志级别 */
 #ifndef LOG_LEVEL
-#define LOG_LEVEL LOG_LEVEL_WARNING
+#define LOG_LEVEL LOG_LEVEL_INFO
 #endif
 
 /**

@@ -21,46 +21,30 @@
  * @param csr CSR 寄存器名
  * @return 读取的值
  */
-#define csr_read(csr)                           \
-	({                                      \
-		uint64_t __v;                   \
-		asm volatile(/* Lab1 Task3 */); \
-		__v;                            \
-	})
+#define csr_read(csr)                             \
+    ({                                            \
+        uint64_t _val;                            \
+        asm volatile("csrr %0, " #csr : "=r"(_val)); \
+        _val;                                     \
+    })
 
-/**
- * @brief 写入 CSR 寄存器
- * @param csr CSR 寄存器名
- * @param val 要写入的值
- */
-#define csr_write(csr, val)                     \
-	({                                      \
-		uint64_t __v = (uint64_t)(val); \
-		asm volatile(/* Lab1 Task3 */); \
-	})
+#define csr_write(csr, val)                       \
+    ({                                            \
+        uint64_t _tmp = (uint64_t)(val);          \
+        asm volatile("csrw " #csr ", %0" :: "rK"(_tmp)); \
+    })
 
-/**
- * @brief 设置 CSR 寄存器位
- * @param csr CSR 寄存器名
- * @param val 要设置的位
- */
-#define csr_set(csr, val)                          \
-	({                                         \
-		uint64_t __v = (uint64_t)(val);    \
-		asm volatile("" /* Lab1 Task3 */); \
-	})
+#define csr_set(csr, val)                         \
+    ({                                            \
+        uint64_t _bits = (uint64_t)(val);         \
+        asm volatile("csrs " #csr ", %0" :: "rK"(_bits)); \
+    })
 
-/**
- * @brief 清除 CSR 寄存器位
- * @param csr CSR 寄存器名
- * @param val 要清除的位
- */
-#define csr_clear(csr, val)                        \
-	({                                         \
-		uint64_t __v = (uint64_t)(val);    \
-		asm volatile("" /* Lab1 Task3 */); \
-	})
-
+#define csr_clear(csr, val)                       \
+    ({                                            \
+        uint64_t _bits = (uint64_t)(val);         \
+        asm volatile("csrc " #csr ", %0" :: "rK"(_bits)); \
+    })
 /**
  * @brief 读取并设置 CSR 寄存器位
  * @param csr CSR 寄存器名

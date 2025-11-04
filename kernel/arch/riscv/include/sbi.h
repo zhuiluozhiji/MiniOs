@@ -4,7 +4,8 @@
 #include <stdint.h>
 #include <stdnoreturn.h>
 
-<<<<<<< HEAD
+
+/*
 #define SSTATUS_SIE (1UL << 1)
 #define SSTATUS_SPIE (1UL << 5)
 #define SSTATUS_SPP (1UL << 8)
@@ -14,38 +15,10 @@
 #define SIP_SSIP (1UL << 1)
 #define SIP_STIP (1UL << 5)
 #define SIP_SEIP (1UL << 9)
-    // 读取 CSR 寄存器 csr 的值到 __v 中
-#define csr_read(csr) \
-({ \
-    uint64_t __v; \
-    asm volatile("csrr %0, " #csr \
-        : "=r"(__v)); \
-    __v; \ 
-})
-	// 将 __v 的值写入 CSR 寄存器 csr
-#define csr_write(csr, val) \
-({ \
-	uint64_t __v = (uint64_t)(val); \
-	asm volatile(\
-			"csrw " #csr ", %0" \
-			: \
-			: "r" (__v) \
-			: "memory" \
-			/* Lab1 Task3 */); \
-})
-		// 将 __v 中的位在 CSR 寄存器 csr 中置位，不影响其他位
-#define csr_set(csr, val)                       \
-	({                                      \
-		uint64_t __v = (uint64_t)(val); \
-		asm volatile(/* Lab1 Task3 */"csrs %0, %1" ::"i"(csr), "r"(__v)); \
-	})
+*/
 
 
-
-
-=======
 /** SBI 错误码 */
->>>>>>> upstream/lab2
 #define SBI_SUCCESS 0
 #define SBI_ERR_FAILED -1
 #define SBI_ERR_NOT_SUPPORTED -2
@@ -56,6 +29,16 @@
 #define SBI_ERR_ALREADY_STARTED -7
 #define SBI_ERR_ALREADY_STOPPED -8
 #define SBI_ERR_NO_SHMEM -9
+
+
+
+
+#define SBI_SRST_RESET_TYPE_SHUTDOWN 0
+#define SBI_SRST_RESET_TYPE_COLD_REBOOT 1
+#define SBI_SRST_RESET_TYPE_WARM_REBOOT 2
+/** 重置原因 */
+#define SBI_SRST_RESET_REASON_NONE 0
+#define SBI_SRST_RESET_REASON_SYSTEM_FAILURE 1
 
 /**
  * @brief SBI 调用返回值结构体
@@ -152,12 +135,7 @@ struct sbiret sbi_debug_console_write_byte(uint8_t byte);
 
 // system reset extension
 /** 重置类型 */
-#define SBI_SRST_RESET_TYPE_SHUTDOWN 0
-#define SBI_SRST_RESET_TYPE_COLD_REBOOT 1
-#define SBI_SRST_RESET_TYPE_WARM_REBOOT 2
-/** 重置原因 */
-#define SBI_SRST_RESET_REASON_NONE 0
-#define SBI_SRST_RESET_REASON_SYSTEM_FAILURE 1
+
 /**
  * @brief 系统重置
  * @param reset_type 重置类型

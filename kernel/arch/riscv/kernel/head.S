@@ -9,18 +9,18 @@ _start:
     mv tp, x0
 
     /* Lab1 Task1 */
-    la sp, _ebss          # 加载 bss 段末尾地址  sp设置到栈顶
-    addi sp, sp, -16      # 向下对齐16字节，保证栈安全
+    la sp, _sbss          # 加载 bss 段末尾地址  sp设置到栈顶
+    // addi sp, sp, -16      # 向下对齐16字节，保证栈安全
     /* Lab1 Task3 */
 
-    la t0, _traps        # 将_traps标签加载到寄存器 t0
-    csrw stvec, t0       # # 将 t0 的值写入 stvec CSR，设置 S 模式的Trap地址
+    
 
     # init memory
     call mm_init
 
     /* Lab1 Task3 */
-
+    la t0, _traps        # 将_traps标签加载到寄存器 t0
+    csrw stvec, t0       # # 将 t0 的值写入 stvec CSR，设置 S 模式的Trap地址
     /* Lab2 Test1 */
     call test_list
 
@@ -31,8 +31,7 @@ _start:
     tail start_kernel
 
 
-    tail start_kernel
-    .align 12             # 4096字节对齐
+    // .align 12             # 4096字节对齐
     /*
     因为 RISC-V 架构中，一页（page）通常是 4096 字节（4 KiB）。
 .align 12 的作用是：

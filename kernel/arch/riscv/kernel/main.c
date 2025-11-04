@@ -53,7 +53,6 @@ noreturn void start_kernel(void)
 
 	/* Lab1 Task4 */
 
-<<<<<<< HEAD
 
 	csr_set(0x104, SIE_STIE); // 使能 S 模式下的定时器中断
 	sbi_set_timer(0);          // 立即触发一次定时器中断
@@ -61,8 +60,6 @@ noreturn void start_kernel(void)
 
 
 	
-	__builtin_unreachable();
-=======
+	// __builtin_unreachable();
 	do_exit(0);
->>>>>>> upstream/lab2
 }

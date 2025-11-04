@@ -85,48 +85,35 @@ static const char *scause_str(uint64_t scause)
 	}
 }
 
-void do_stip(void) {
-	/* Lab1 Task4 */
-	// 下次时钟中断 通过 set——timer职位一秒后
-	uint64_t __v;
-	asm volatile("csrr %0, time" : "=r"(__v));
-	sbi_set_timer(__v + 1000000);
-
-};
+void do_stip(void)
+{
+    /* Lab1 Task4 */
+    // 设置下一个时钟中断，延迟 TIMER_INTERVAL
+    uint64_t current_time;
+    asm volatile("csrr %0, time" : "=r"(current_time));
+    sbi_set_timer(current_time + TIMER_INTERVAL);
+}
 
 void do_ssip(void)
 {
-    asm volatile("csrc sip, %0" \
-        : \
-        : "r"(0x2)
-    );
+    // 清除 supervisor software interrupt pending 位
+    asm volatile("csrc sip, %0" :: "r"(0x2));
 }
-
 
 
 void trap_handler(uint64_t sepc, uint64_t scause, uint64_t stval)
 {
 	switch (scause) {
-    case SCAUSE_SSI:  // 软件中断
-        printk("%s\n", scause_str(scause));  // 打印中断原因
-        clear_ssip();                        // 清除软件中断标志
-        break;
-
-	case SCAUSE_STI:  // 定时器中断
-		printk("%s\n", scause_str(scause));  // 打印中断原因
-		clock_set_next_event();               // 设置下一次时钟中断
-		{
-			uint64_t __v = (uint64_t)SIP_STIP;
-			asm volatile("csrc %0, %1" : : "i"(0x144), "r"(__v)); // 清除定时器中断标志
-		}
-		break;
-
-
-		
-
-
-
+	/* Lab1 Task3 */
+	case SCAUSE_SSI:
+	printk("Supervisor software interrupt\n");
+	do_ssip();
+	break;
 	/* Lab1 Task4 */
+	case SCAUSE_STI:
+	do_stip();
+	break;
+
 	default:
 		LOG_ERR("Unhandled trap: scause = %s (0x%" PRIx64
 			"), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
@@ -134,5 +121,12 @@ void trap_handler(uint64_t sepc, uint64_t scause, uint64_t stval)
 		for (;;)
 			;
 	}
+
+
 	/* Lab2 Task4 */
+
+	
+
+
+    schedule();
 }

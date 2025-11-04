@@ -7,7 +7,7 @@
 _traps:
 
     /* Lab1 Task3: 保存现场，将所有通用寄存器压栈 */
-    addi sp, sp, -240         # 为30个寄存器分配栈空间，每个8字节
+    addi sp, sp, -256         # 为30个寄存器分配栈空间，每个8字节
     sd ra, 0(sp)              # 保存返回地址
     sd t0, 8(sp)              # 保存临时寄存器 t0
     sd t1, 16(sp)
@@ -38,6 +38,12 @@ _traps:
     sd s11, 216(sp)
     sd gp, 224(sp)            # 保存全局指针
     sd tp, 232(sp)            # 保存线程指针
+
+
+    csrr t0, sstatus
+    sd t0, 240(sp)         // 保存 sstatus 寄存器
+    csrr t0, sepc
+    sd t0, 248(sp)         // 保存 sepc 寄存器
 
     /* 读取 Trap 信息: 保存异常/中断上下文 */
     csrr a0, sepc             # 异常程序计数器
@@ -77,11 +83,17 @@ _traps:
     ld s11, 216(sp)
     ld gp, 224(sp)
     ld tp, 232(sp)
-    addi sp, sp, 240          # 恢复栈指针
+
+    ld t0, 240(sp)         // 恢复 sstatus 寄存器
+    csrw sstatus, t0
+    ld t0, 248(sp)         // 恢复 sepc 寄存器
+    csrw sepc, t0
+
+
+    addi sp, sp, 256          # 恢复栈指针
 
     /* 返回到触发Trap前的S模式执行点 */
     sret                       # 从S模式返回
-    sret
 
     .globl __switch_to
 __switch_to:
