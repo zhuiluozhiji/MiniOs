@@ -1,15 +1,12 @@
-/* head.s说是内核的第一段执行代码（Bootloader 跳转后的入口）。
-建立最初的执行环境（比如设置栈指针）。
-
-设置陷阱（trap）入口。
-
-跳转到 C 语言世界（start_kernel()）。
-*/
 #include "private_kdefs.h"
 
     .section .text.init
     .globl _start //_start 是整个内核的入口点（相当于 main 函数之前）。
 _start:
+    # log 需要使用 tp，但 init_task 的 tp 又是动态分配的这会儿没法加载
+    # 这里会指向 OpenSBI 的 task local stack，因此置为 0 值
+    # 下一年应该和 Linux 一样把 init_task 写成静态，一开始就加载
+    mv tp, x0
 
     /* Lab1 Task1 */
     la sp, _ebss          # 加载 bss 段末尾地址  sp设置到栈顶
@@ -18,6 +15,20 @@ _start:
 
     la t0, _traps        # 将_traps标签加载到寄存器 t0
     csrw stvec, t0       # # 将 t0 的值写入 stvec CSR，设置 S 模式的Trap地址
+
+    # init memory
+    call mm_init
+
+    /* Lab1 Task3 */
+
+    /* Lab2 Test1 */
+    call test_list
+
+    /* Lab2 Task2 */
+    # init task
+    call task_init
+
+    tail start_kernel
 
 
     tail start_kernel

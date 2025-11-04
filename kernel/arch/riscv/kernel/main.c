@@ -1,8 +1,14 @@
 #include <stdint.h>
 #include <stdnoreturn.h>
 #include <printk.h>
+#include <proc.h>
 #include <sbi.h>
 #include <time.h>
+#include <stdbool.h>
+#include <csr.h>
+#include <kthread.h>
+#include <log.h>
+#include "test.h"
 
 noreturn void start_kernel(void)
 {
@@ -34,7 +40,7 @@ noreturn void start_kernel(void)
 
 	uint64_t num_loops = 10000;
 	uint64_t time_start = clock();
-	for (uint64_t i = 0; i < num_loops; i += 1) {
+	for (volatile uint64_t i = 0; i < num_loops; i += 1) {
 		// do nothing, just waste time
 	}
 	uint64_t time_end = clock();
@@ -42,8 +48,12 @@ noreturn void start_kernel(void)
 	       num_loops, (time_end - time_start) / CLOCKS_PER_SEC,
 	       time_end - time_start);
 
+	kernel_thread(kthreadd, NULL); // Lab2 Test3
+	kthread_create(test_sched, NULL); // Lab2 Test4
+
 	/* Lab1 Task4 */
 
+<<<<<<< HEAD
 
 	csr_set(0x104, SIE_STIE); // 使能 S 模式下的定时器中断
 	sbi_set_timer(0);          // 立即触发一次定时器中断
@@ -52,4 +62,7 @@ noreturn void start_kernel(void)
 
 	
 	__builtin_unreachable();
+=======
+	do_exit(0);
+>>>>>>> upstream/lab2
 }

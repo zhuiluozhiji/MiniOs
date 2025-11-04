@@ -21,14 +21,15 @@
         "llvm-vs-code-extensions.vscode-clangd",
         "xaver.clang-format",
         "esbenp.prettier-vscode",
-        "mhutchie.git-graph",
+        "eamodio.gitlens",
         "sunshaoce.RISC-V",
         "eshojaei.mbake-makefile-formatter",
         "ms-vscode.hexeditor",
         "jlevere.elfpreview",
         "ms-python.python",
         "ms-python.vscode-pylance",
-        "charliermarsh.ruff"
+        "charliermarsh.ruff",
+        "iliazeus.vscode-ansi"
       ]
     }
   }
