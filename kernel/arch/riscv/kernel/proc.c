@@ -1,3 +1,4 @@
+#include <binfmts.h>
 #include <sched.h>
 #include <stdnoreturn.h>
 #include <mm.h>
@@ -15,6 +16,7 @@
 #include <log.h>
 #include <csr.h>
 #include <kthread.h>
+#include <vm.h>
 
 #ifndef __MAX
 #define __MAX(a, b)                 \
@@ -26,7 +28,9 @@
 #endif
 
 // 外部符号
+extern char _sstack[], _estack[], _sramdisk[];
 void __switch_to(struct task_struct *prev, struct task_struct *next);
+void ret_from_trap(void);
 // 全局变量
 LIST_HEAD(task_list);
 // 本地变量
@@ -45,6 +49,7 @@ void task_init(void)
 		kmem_cache_create("task_struct", sizeof(struct task_struct));
 
 	/* Lab2 Task2 */
+	/* Lab4 Task1 */
 }
 
 void switch_to(struct task_struct *next)
@@ -59,6 +64,7 @@ void switch_to(struct task_struct *next)
 struct task_struct *copy_process(struct task_struct *old)
 {
 	/* Lab2 Task3 */
+	/* Lab4 Task1 */
 
 	return NULL;
 }
@@ -78,15 +84,23 @@ void release_task(struct task_struct *task)
 	LOG_DEBUG("Release [PID = %" PRIu64 "]\n", pid);
 
 	/* Lab2 Task4 */
+	/* Lab4 Task1 */
 
 	LOG_DEBUG("Release [PID = %" PRIu64 "] Done\n", pid);
 }
 
 struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
 {
-	struct task_struct *new_task = copy_process(NULL);
+	struct task_struct *new_task = copy_process(current);
 
 	/* Lab2 Task3 */
+	return new_task;
+}
+
+struct task_struct *user_mode_thread(void *file)
+{
+	/* Lab4 Task4 */
+	struct task_struct *new_task = copy_process(current);
 
 	return new_task;
 }

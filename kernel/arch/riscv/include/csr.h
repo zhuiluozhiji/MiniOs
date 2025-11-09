@@ -5,6 +5,7 @@
 #define SSTATUS_SIE (1UL << 1)
 #define SSTATUS_SPIE (1UL << 5)
 #define SSTATUS_SPP (1UL << 8)
+#define SSTATUS_UXL_64 (2UL << 32)
 #define SIE_SSIE (1UL << 1)
 #define SIE_STIE (1UL << 5)
 #define SIE_SEIE (1UL << 9)
@@ -16,6 +17,8 @@
 #define SATP_MODE_SV48 (9UL << 60)
 #define SATP_MODE_SV57 (10UL << 60)
 #define SATP_MODE_SV64 (11UL << 60)
+#define SATP_PPN_MASK 0x00000FFFFFFFFFFFUL
+#define SATP_PPN_SHIFT 12
 
 #ifndef __ASSEMBLER__
 
@@ -26,11 +29,11 @@
  * @param csr CSR 寄存器名
  * @return 读取的值
  */
-#define csr_read(csr)                           \
-	({                                      \
-		uint64_t __v;                   \
-		asm volatile(/* Lab1 Task3 */); \
-		__v;                            \
+#define csr_read(csr)                              \
+	({                                         \
+		uint64_t __v;                      \
+		asm volatile("" /* Lab1 Task3 */); \
+		__v;                               \
 	})
 
 /**

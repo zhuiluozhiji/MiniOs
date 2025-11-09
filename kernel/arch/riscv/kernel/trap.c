@@ -6,6 +6,7 @@
 #include <private_kdefs.h>
 #include <log.h>
 #include <sched.h>
+#include <syscall.h>
 
 // convenient macro to generate scause
 #define __SCAUSE(is_intr, code) \
@@ -94,14 +95,21 @@ void do_ssip(void)
 	/* Lab1 Task3 */
 }
 
-void trap_handler(uint64_t sepc, uint64_t scause, uint64_t stval)
+void do_ecall_u(struct pt_regs *regs)
 {
-	switch (scause) {
+	syscall_handler(regs, regs->a7);
+	regs->sepc += 4;
+}
+
+void trap_handler(struct pt_regs *regs)
+{
+	switch (regs->scause) {
 	/* Lab1 Task4 */
 	default:
 		LOG_ERR("Unhandled trap: scause = %s (0x%" PRIx64
 			"), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
-			scause_str(scause), scause, sepc, stval);
+			scause_str(regs->scause), regs->scause, regs->sepc,
+			regs->stval);
 		for (;;)
 			;
 	}

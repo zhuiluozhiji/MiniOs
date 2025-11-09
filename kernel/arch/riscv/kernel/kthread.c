@@ -39,10 +39,10 @@ int kthreadd(void *unused)
 			list_del(&info->list);
 			struct task_struct *new_task =
 				kernel_thread(kthread, info);
-			LOG_DEBUG("Created [pid = %" PRIu64
-				  ", fn = %p, data = %p, task = %p]\n",
-				  new_task->pid, info->threadfn, info->data,
-				  (void *)new_task);
+			LOG_INFO("created [pid = %" PRIu64
+				 ", fn = %p, data = %p, task = %p]\n",
+				 new_task->pid, info->threadfn, info->data,
+				 (void *)new_task);
 		}
 		interrupt_restore(&flags);
 		//	不再占用时间片，让出 CPU 给其他线程

@@ -21,7 +21,8 @@
   "workbench.editorAssociations": {
     "Image": "hexEditor.hexedit",
     "*.o": "elfpreview.elfViewer",
-    "vmlinux": "elfpreview.elfViewer"
+    "vmlinux": "elfpreview.elfViewer",
+    "*.elf": "elfpreview.elfViewer"
   },
   "python.defaultInterpreterPath": "${workspaceFolder}/autograder/.venv/bin/python",
   "remote.autoForwardPorts": false
