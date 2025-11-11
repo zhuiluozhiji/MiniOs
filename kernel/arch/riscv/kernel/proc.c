@@ -79,8 +79,14 @@ struct task_struct *copy_process(struct task_struct *old)
     struct task_struct *new_task = kmem_cache_alloc(task_cache);
     if (!new_task)
         return NULL;
+
+    if (old == NULL) {
     memset(new_task, 0, sizeof(struct task_struct));
-    // 3 为新进程分配独立内核栈
+    } else {
+    memcpy(new_task, old, sizeof(struct task_struct));
+    }
+
+// 3 为新进程分配独立内核栈
     new_task->stack = alloc_page();
     if (!new_task->stack) {
         kmem_cache_free(task_cache, new_task);

@@ -13,8 +13,8 @@
 #define MAX_PRIORITY 1
 
 /* 时间片 */
-#define TIMER_INTERVAL (TIMECLOCK / 100) // 100ms
-#define TIME_SLICE (TIMER_INTERVAL * 5) // 500ms
+#define TIMER_INTERVAL (TIMECLOCK / 100000) // 100ms
+#define TIME_SLICE (TIMER_INTERVAL * 5000) // 500ms
 
 /**
  * @brief 调度实体结构体
