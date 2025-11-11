@@ -60,11 +60,11 @@ uint64_t setup_vm_final(void)
 
     // 计算对应物理地址
     uint64_t pa_text_start   = VA2PA((void *)va_text_start);
-    uint64_t pa_text_end     = VA2PA((void *)va_text_end);
+    // uint64_t pa_text_end     = VA2PA((void *)va_text_end);
     uint64_t pa_ro_start     = VA2PA((void *)va_ro_start);
-    uint64_t pa_ro_end       = VA2PA((void *)va_ro_end);
+    //uint64_t pa_ro_end       = VA2PA((void *)va_ro_end);
     uint64_t pa_data_start   = VA2PA((void *)va_data_start);
-    uint64_t pa_data_end     = VA2PA((void *)va_data_end);
+    //uint64_t pa_data_end     = VA2PA((void *)va_data_end);
 
     /* ----------- 权限定义 ----------- */
     const uint64_t attr_text   = PTE_V | PTE_X | PTE_R | PTE_A | PTE_D;  // 代码段
