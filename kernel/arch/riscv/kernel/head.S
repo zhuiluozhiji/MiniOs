@@ -15,12 +15,21 @@ _start:
 
     
 
+    /* Lab1 Task3 */
+
+    /* Lab3 Task1 */
+    call setup_vm
+    call relocate
+
     # init memory
     call mm_init
 
     /* Lab1 Task3 */
     la t0, _traps        # 将_traps标签加载到寄存器 t0
     csrw stvec, t0       # # 将 t0 的值写入 stvec CSR，设置 S 模式的Trap地址
+    /* Lab3 Task2 */
+    call setup_vm_final
+
     /* Lab2 Test1 */
     call test_list
 
@@ -38,5 +47,10 @@ _start:
 
 确保接下来的段（比如 .bss.stack）起始地址在页边界对齐。
     */
+relocate:
+    /* Lab3 Task1 */
+
+    ret
+
     .section .bss.stack
     .space PGSIZE
