@@ -24,19 +24,23 @@ uint64_t swapper_pg_dir[PGSIZE / 8] __attribute__((__aligned__(PGSIZE)));
 
 uint64_t setup_vm(void)
 {
-	memset(early_pg_dir, 0, PGSIZE);
+    // 清空 early_pg_dir 页表
+    memset(early_pg_dir, 0, PGSIZE);
 
-	/* Lab3 Task1 s*/
+    /* Lab3 Task1 s*/
 
-	early_pg_dir[VA2VPN2(PHY_START)] = PTE_PA2PPN2(PHY_START) | PTE_V | PTE_X | PTE_W | PTE_R | PTE_A | PTE_D;
-	early_pg_dir[VA2VPN2(VM_DIRECT_START)] = PTE_PA2PPN2(PHY_START) | PTE_V | PTE_X | PTE_W | PTE_R | PTE_A | PTE_D;
-	 return 0x8000000000000000 | SATP_PA2PPN(early_pg_dir);
-	//return (8UL << 60) | SATP_PA2PPN(VA2PA((void *)early_pg_dir)); // 返回SATP值 第60位写入8表示Sv39模式
+    // 建立物理内存的高2级页表映射（直接映射物理内存）
+    early_pg_dir[VA2VPN2(PHY_START)] = PTE_PA2PPN2(PHY_START) | PTE_V | PTE_X | PTE_W | PTE_R | PTE_A | PTE_D;
+    // 建立虚拟地址 VM_DIRECT_START 到物理内存的高2级页表映射（虚拟直映射）
+    early_pg_dir[VA2VPN2(VM_DIRECT_START)] = PTE_PA2PPN2(PHY_START) | PTE_V | PTE_X | PTE_W | PTE_R | PTE_A | PTE_D;
 
-	/* Lab3 Task1 e*/
+    // 返回 SATP 寄存器的值，设置为 Sv39 模式并指定页表物理地址
+    return 0x8000000000000000 | SATP_PA2PPN(early_pg_dir);
+    // return (8UL << 60) | SATP_PA2PPN(VA2PA((void *)early_pg_dir)); // 返回SATP值 第60位写入8表示Sv39模式
 
+    /* Lab3 Task1 e*/
 
-	return 0;
+    return 0;
 }
 
 
@@ -101,63 +105,6 @@ uint64_t setup_vm_final(void)
     uint64_t satp_val = (8UL << 60) | SATP_PA2PPN(pgdir_pa);
     return satp_val;
 }
-
-
-
-// uint64_t setup_vm_final(void)
-// {
-//     memset(swapper_pg_dir, 0, PGSIZE);
-
-//     /* Lab3 Task2 s*/
-
-//     // 段起止虚拟地址
-//     uint64_t text_va_start   = (uint64_t)_stext;
-//     uint64_t text_va_end     = (uint64_t)_etext;
-//     uint64_t rodata_va_start = (uint64_t)_srodata;
-//     uint64_t rodata_va_end   = (uint64_t)_erodata;
-//     uint64_t data_va_start   = (uint64_t)_sdata;
-//     uint64_t data_va_end     = (uint64_t)_ebss;
-
-//     // 段起止物理地址
-//     uint64_t text_pa_start   = VA2PA((void *)text_va_start);
-//     uint64_t text_pa_end     = VA2PA((void *)text_va_end);
-//     uint64_t rodata_pa_start = VA2PA((void *)rodata_va_start);
-//     uint64_t rodata_pa_end   = VA2PA((void *)rodata_va_end);
-//     uint64_t data_pa_start   = VA2PA((void *)data_va_start);
-//     uint64_t data_pa_end     = VA2PA((void *)data_va_end);
-
-//     // 权限
-//     uint64_t perm_text   = PTE_V | PTE_R | PTE_X | PTE_A | PTE_D; // 可执行段
-//     uint64_t perm_rodata = PTE_V | PTE_R | PTE_A | PTE_D;         // 只读数据
-//     uint64_t perm_data   = PTE_V | PTE_R | PTE_W | PTE_A | PTE_D; // 可读写数据
-
-//     // 建立各段映射
-//     if (text_va_end > text_va_start)
-//         create_mapping(swapper_pg_dir, (void *)text_va_start, (void *)text_pa_start,
-//                        text_va_end - text_va_start, perm_text);
-
-//     if (rodata_va_end > rodata_va_start)
-//         create_mapping(swapper_pg_dir, (void *)rodata_va_start, (void *)rodata_pa_start,
-//                        rodata_va_end - rodata_va_start, perm_rodata);
-
-//     if (data_va_end > data_va_start)
-//         create_mapping(swapper_pg_dir, (void *)data_va_start, (void *)data_pa_start,
-//                        data_va_end - data_va_start, perm_data);
-
-//     // 物理内存直映射
-//     uint64_t phys_map_pa_start = PHY_START + OPENSBI_SIZE;
-//     uint64_t phys_map_va_start = VM_DIRECT_START + OPENSBI_SIZE;
-//     uint64_t phys_map_size     = PHY_SIZE - OPENSBI_SIZE;
-//     if (phys_map_size > 0) {
-//         create_mapping(swapper_pg_dir, (void *)phys_map_va_start, (void *)phys_map_pa_start,
-//                        phys_map_size, PTE_V | PTE_R | PTE_W | PTE_A | PTE_D);
-//     }
-
-    
-
-//     return (8UL << 60) | SATP_PA2PPN(VA2PA((void *)swapper_pg_dir));
-// /* Lab3 Task2 e*/
-// }
 
 
 
