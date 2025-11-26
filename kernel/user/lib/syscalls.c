@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <syscall_table.h>
+#include <time.h>
 #include <unistd.h>
 
 static inline long __syscall(long syscall_num, long arg1, long arg2, long arg3,
@@ -30,7 +31,17 @@ ssize_t write(int fd, const void *buf, size_t count)
 	return __syscall(__NR_write, (long)fd, (long)buf, (long)count, 0, 0, 0);
 }
 
+int exit(int status)
+{
+	return __syscall(__NR_exit, (long)status, 0, 0, 0, 0, 0);
+}
+
 pid_t fork(void)
 {
 	return __syscall(__NR_clone, 0, 0, 0, 0, 0, 0);
+}
+
+clock_t clock_gettime(void)
+{
+	return __syscall(__NR_clock_gettime, 0, 0, 0, 0, 0, 0);
 }
