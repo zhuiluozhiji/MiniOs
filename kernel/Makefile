@@ -1,15 +1,17 @@
+export
+
 CROSS_COMPILE := riscv64-linux-gnu-
-export GCC := $(CROSS_COMPILE)gcc
-export LD := $(CROSS_COMPILE)ld
-export OBJCOPY := $(CROSS_COMPILE)objcopy
-export OBJDUMP := $(CROSS_COMPILE)objdump
-export NM := $(CROSS_COMPILE)nm
+GCC := $(CROSS_COMPILE)gcc
+LD := $(CROSS_COMPILE)ld
+OBJCOPY := $(CROSS_COMPILE)objcopy
+OBJDUMP := $(CROSS_COMPILE)objdump
+NM := $(CROSS_COMPILE)nm
 
 ISA := rv64imafd_zicsr_zifencei
 ABI := lp64
 
-export CPPFLAGS := -I$(CURDIR)/include
-export CFLAGS := \
+CPPFLAGS := -I$(CURDIR)/include
+CFLAGS := \
 	-march=$(ISA) \
 	-mabi=$(ABI) \
 	-mcmodel=medany \
@@ -25,11 +27,11 @@ export CFLAGS := \
 	-ggdb \
 	-Og \
 	-Wall \
+	-Wno-override-init \
 	-Wextra \
 	-fno-pie \
 	-MMD \
-	-std=gnu11
-export LDFLAGS := \
+	-std=gnu11 \
 	-lgcc \
 	-Wl,--nmagic \
 	-Wl,--gc-sections
@@ -40,7 +42,7 @@ all:
 	$(MAKE) -C lib all
 	$(MAKE) -C user all
 	$(MAKE) -C arch/riscv all
-	$(LD) -T arch/riscv/kernel/vmlinux.lds \
+	$(LD) $(LDFLAGS) -T arch/riscv/kernel/vmlinux.lds \
 		arch/riscv/kernel/*.o \
 		lib/*.o \
 		user/uapp.o \
@@ -55,7 +57,7 @@ clean:
 	$(MAKE) -C lib clean
 	$(MAKE) -C user clean
 	$(MAKE) -C arch/riscv clean
-	rm -rf vmlinux vmlinux.asm snprintf_test System.map arch/riscv/boot
+	rm -rf vmlinux vmlinux.asm System.map arch/riscv/boot
 	# Clean finished!
 
 defconfig:
