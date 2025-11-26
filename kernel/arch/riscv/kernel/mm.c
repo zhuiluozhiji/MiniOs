@@ -107,9 +107,9 @@ static uint64_t buddy_alloc(size_t nrpages)
 	}
 
 	if (unlikely(buddy.bitmap[index] < nrpages)) {
-		LOG_ERR("kernel out of memory\n"
-			"Try increasing PHY_SIZE (currently %#x) in private_kdefs.h\n",
-			PHY_SIZE);
+		PANIC("kernel out of memory\n"
+		      "Try increasing PHY_SIZE (currently %#x) in private_kdefs.h\n",
+		      PHY_SIZE);
 		sbi_system_reset(SBI_SRST_RESET_TYPE_SHUTDOWN,
 				 SBI_SRST_RESET_REASON_SYSTEM_FAILURE);
 	}
@@ -177,6 +177,8 @@ void *alloc_pages(size_t nrpages)
 	interrupt_save(&flags);
 	uint64_t pfn = buddy_alloc(nrpages);
 	interrupt_restore(&flags);
+	LOG_DEBUG("alloc_pages: pfn = %lu, va = %p, nrpages = %lu\n", pfn,
+		  (void *)PA2VA(PFN2PHYS(pfn)), nrpages);
 	return (void *)PA2VA(PFN2PHYS(pfn));
 }
 
@@ -185,13 +187,19 @@ void *alloc_page(void)
 	return alloc_pages(1);
 }
 
-void free_pages(void *pa)
+void free_pages(void *va)
 {
-	buddy_free(PHYS2PFN(VA2PA(pa)));
+	if (!direct_mapped_address(va))
+		PANIC("Buddy system only supports direct mapped address, va=%p\n",
+		      va);
+	buddy_free(PHYS2PFN(VA2PA(va)));
 }
 
 int get_page(void *va)
 {
+	if (!direct_mapped_address(va))
+		PANIC("Buddy system only supports direct mapped address, va=%p\n",
+		      va);
 	uint64_t pfn = PHYS2PFN(VA2PA(va));
 	// check if the page is allocated
 	if (buddy.ref_cnt[pfn] == 0) {
@@ -201,8 +209,20 @@ int get_page(void *va)
 	return 0;
 }
 
+uint64_t refcnt_page(void *va)
+{
+	if (!direct_mapped_address(va))
+		PANIC("Buddy system only supports direct mapped address, va=%p\n",
+		      va);
+	uint64_t pfn = PHYS2PFN(VA2PA((uint64_t)va));
+	return buddy.ref_cnt[pfn];
+}
+
 int put_page(void *va)
 {
+	if (!direct_mapped_address(va))
+		PANIC("Buddy system only supports direct mapped address, va=%p\n",
+		      va);
 	uint64_t pfn = PHYS2PFN(VA2PA(va));
 	// check if the page is allocated
 	if (buddy.ref_cnt[pfn] == 0) {

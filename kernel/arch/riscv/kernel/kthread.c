@@ -1,3 +1,4 @@
+#include <completion.h>
 #include <csr.h>
 #include <kthread.h>
 #include <proc.h>
@@ -14,7 +15,7 @@ noreturn int kthread(void *arg)
 	struct kthread_create_info *info = arg;
 	int (*threadfn)(void *) = info->threadfn;
 	void *data = info->data;
-	kmem_cache_free(kthread_create_info_cache, info);
+	complete(&info->done);
 
 	LOG_INFO("started: pid = %" PRIu64 ", fn = %p, data = %p\n",
 		 current->pid, threadfn, data);
@@ -37,12 +38,7 @@ int kthreadd(void *unused)
 				list_entry(kthread_create_list.next,
 					   struct kthread_create_info, list);
 			list_del(&info->list);
-			struct task_struct *new_task =
-				kernel_thread(kthread, info);
-			LOG_INFO("created [pid = %" PRIu64
-				 ", fn = %p, data = %p, task = %p]\n",
-				 new_task->pid, info->threadfn, info->data,
-				 (void *)new_task);
+			info->result = kernel_thread(kthread, info);
 		}
 		interrupt_restore(&flags);
 		//	不再占用时间片，让出 CPU 给其他线程
@@ -51,7 +47,7 @@ int kthreadd(void *unused)
 	}
 }
 
-void kthread_create(int (*threadfn)(void *data), void *data)
+struct task_struct *kthread_create(int (*threadfn)(void *data), void *data)
 {
 	LOG_DEBUG("Request create [threadfn = %p, data = %p]\n", threadfn,
 		  data);
@@ -66,5 +62,12 @@ void kthread_create(int (*threadfn)(void *data), void *data)
 
 	info->threadfn = threadfn;
 	info->data = data;
+	init_completion(&info->done);
+
 	list_add_tail(&info->list, &kthread_create_list);
+
+	wait_for_completion(&info->done); // kthread 已启动，info 使用完毕
+	struct task_struct *result = info->result;
+	kmem_cache_free(kthread_create_info_cache, info);
+	return result;
 }

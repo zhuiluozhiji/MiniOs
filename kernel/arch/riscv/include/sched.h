@@ -7,6 +7,7 @@
 
 /* 任务状态 */
 #define TASK_RUNNING 0
+#define TASK_SLEEPING 1
 #define TASK_DEAD 4
 
 /* 优先级 */

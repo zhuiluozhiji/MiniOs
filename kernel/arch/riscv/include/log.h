@@ -16,6 +16,19 @@
 #endif
 
 /**
+ * @brief 内核恐慌宏，打印错误信息并无限循环，供调试使用
+ * @param fmt 格式字符串
+ * @param ... 参数
+ */
+#define PANIC(fmt, ...)                          \
+	do {                                     \
+		LOG_ERR(fmt, ##__VA_ARGS__);     \
+		csr_clear(sstatus, SSTATUS_SIE); \
+		for (;;)                         \
+			;                        \
+	} while (0)
+
+/**
  * @brief 错误日志宏
  * @param fmt 格式字符串
  * @param ... 参数

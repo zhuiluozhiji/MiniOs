@@ -24,6 +24,8 @@
 #include <stdnoreturn.h>
 #include <vm.h>
 #include <csr.h>
+#include <completion.h>
+#include <log.h>
 
 register struct task_struct *current asm("tp");
 extern struct list_head task_list;
@@ -127,6 +129,7 @@ struct task_struct {
 	void *user_sp;
 	pgd_t *pgd; /**< 根页表 */
 	struct sched_entity se; /**< 调度实体 */
+	struct completion *wait_comp; /**< 进程等待的 completion */
 };
 
 _Static_assert(offsetof(struct task_struct, thread) == TASK_THREAD,
@@ -182,6 +185,18 @@ noreturn void do_exit(int exit_code);
  * @param task 要释放的进程
  */
 void release_task(struct task_struct *task);
+
+static inline void kill(struct task_struct *task)
+{
+	if (task == current) {
+		LOG_WARNING("killing self\n");
+		do_exit(0);
+	}
+	task->state = TASK_DEAD;
+	if (task->wait_comp) {
+		complete(task->wait_comp);
+	}
+}
 
 #endif /* __ASSEMBLER__ */
 
