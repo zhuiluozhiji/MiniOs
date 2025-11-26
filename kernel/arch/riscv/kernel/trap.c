@@ -1,5 +1,4 @@
 #include <proc.h>
-#include <stdint.h>
 #include <printk.h>
 #include <sbi.h>
 #include <csr.h>
@@ -7,46 +6,12 @@
 #include <log.h>
 #include <sched.h>
 #include <syscall.h>
+#include <vma.h>
+#include <trap.h>
+#include <mm.h>
+#include <string.h>
 
-// convenient macro to generate scause
-#define __SCAUSE(is_intr, code) \
-	((uint64_t)(is_intr) << (8 * sizeof(uint64_t) - 1) | (code))
-
-// Supervisor software interrupt
-#define SCAUSE_SSI __SCAUSE(1, 1)
-// Supervisor timer interrupt
-#define SCAUSE_STI __SCAUSE(1, 5)
-// Supervisor external interrupt
-#define SCAUSE_SEI __SCAUSE(1, 9)
-
-// Instruction address misaligned
-#define SCAUSE_IADDR_MISALIGNED __SCAUSE(0, 0)
-// Instruction access fault
-#define SCAUSE_IADDR_FAULT __SCAUSE(0, 1)
-// Illegal instruction
-#define SCAUSE_II __SCAUSE(0, 2)
-// Breakpoint
-#define SCAUSE_BREAKPOINT __SCAUSE(0, 3)
-// Load address misaligned
-#define SCAUSE_LADDR_MISALIGNED __SCAUSE(0, 4)
-// Load access fault
-#define SCAUSE_LADDR_FAULT __SCAUSE(0, 5)
-// Store/AMO address misaligned
-#define SCAUSE_SADDR_MISALIGNED __SCAUSE(0, 6)
-// Store/AMO access fault
-#define SCAUSE_SADDR_FAULT __SCAUSE(0, 7)
-// Environment call from U-mode
-#define SCAUSE_ECALL_U __SCAUSE(0, 8)
-// Environment call from S-mode
-#define SCAUSE_ECALL_S __SCAUSE(0, 9)
-// Instruction page fault
-#define SCAUSE_IPF __SCAUSE(0, 12)
-// Load page fault
-#define SCAUSE_LPF __SCAUSE(0, 13)
-// Store/AMO page fault
-#define SCAUSE_SPF __SCAUSE(0, 15)
-
-static const char *scause_str(uint64_t scause)
+const char *scause_str(uint64_t scause)
 {
 	switch (scause) {
 	case SCAUSE_SSI:
@@ -101,17 +66,105 @@ void do_ecall_u(struct pt_regs *regs)
 	regs->sepc += 4;
 }
 
+uint64_t *walk_pgd(uint64_t *pgd, uint64_t va)
+{
+	uint64_t vpn2 = VA2VPN2(va);
+	uint64_t vpn1 = VA2VPN1(va);
+	uint64_t vpn0 = VA2VPN0(va);
+
+	if (pgd[vpn2] & PTE_V) {
+		uint64_t *pmd = (uint64_t *)PA2VA(PTE2PA(pgd[vpn2]));
+
+		if (pmd[vpn1] & PTE_V) {
+			uint64_t *pte_table =
+				(uint64_t *)PA2VA(PTE2PA(pmd[vpn1]));
+
+			return &pte_table[vpn0];
+		}
+	}
+
+	return NULL;
+}
+
+void do_page_fault(struct pt_regs *regs)
+{
+	struct task_struct *curr = current;
+
+	uint64_t scause = regs->scause;
+	uint64_t bad_addr = regs->stval;
+
+	struct vm_area_struct *vma = find_vma(&curr->mm, bad_addr);
+	pgd_t *pgtbl = curr->mm.pgd;
+	uint64_t *ptep = walk_pgd(pgtbl, bad_addr);
+
+	// 检查 VMA 存在且权限正确
+	if (!vma) {
+		LOG_WARNING("VMA not found error: va 0x%lx\n", bad_addr);
+		goto bad;
+	}
+	if (scause == SCAUSE_SPF && !(vma->vm_flags & VM_WRITE)) {
+		LOG_WARNING("VMA permission error: Write to NO area 0x%lx\n",
+			    bad_addr);
+		goto bad;
+	}
+	if (scause == SCAUSE_IPF && !(vma->vm_flags & VM_EXEC)) {
+		LOG_WARNING("VMA permission error: Exec NX area 0x%lx\n",
+			    bad_addr);
+		goto bad;
+	}
+	if (scause == SCAUSE_LPF && !(vma->vm_flags & VM_READ)) {
+		LOG_WARNING("VMA permission error: Read to NO area 0x%lx\n",
+			    bad_addr);
+		goto bad;
+	}
+
+	if (ptep && (*ptep & PTE_V)) {
+		if (scause == SCAUSE_SPF) { // CoW：PTE 存在且有效，写缺页错误
+			// 没必要检查 W 了，肯定是没有的
+			LOG_DEBUG("CoW at 0x%lx\n", bad_addr);
+			/* Lab5 Task4 */
+
+		} else {
+			LOG_WARNING("PTE permission error: va 0x%lx\n",
+				    bad_addr);
+			goto bad;
+		}
+	} else { // Demand Paging：PTE 不存在或无效
+		LOG_DEBUG("Demand Paging at 0x%lx\n", bad_addr);
+		/* Lab5 Task2 */
+
+	}
+	return;
+
+bad:
+	PANIC("Unhandled trap: scause = %s (0x%" PRIx64 "), sepc = 0x%" PRIx64
+	      ", stval = 0x%" PRIx64 "\n",
+	      scause_str(regs->scause), regs->scause, regs->sepc, regs->stval);
+}
+
 void trap_handler(struct pt_regs *regs)
 {
 	switch (regs->scause) {
 	/* Lab1 Task4 */
+	case SCAUSE_SSI:
+		do_ssip();
+		break;
+	case SCAUSE_STI:
+		do_stip();
+		break;
+	case SCAUSE_ECALL_U:
+		do_ecall_u(regs);
+		break;
+	case SCAUSE_IPF:
+	case SCAUSE_LPF:
+	case SCAUSE_SPF:
+		do_page_fault(regs);
+		break;
 	default:
-		LOG_ERR("Unhandled trap: scause = %s (0x%" PRIx64
-			"), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
-			scause_str(regs->scause), regs->scause, regs->sepc,
-			regs->stval);
-		for (;;)
-			;
+		PANIC("Unhandled trap: scause = %s (0x%" PRIx64
+		      "), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
+		      scause_str(regs->scause), regs->scause, regs->sepc,
+		      regs->stval);
 	}
 	/* Lab2 Task4 */
 }

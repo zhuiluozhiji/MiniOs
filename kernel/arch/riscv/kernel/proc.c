@@ -17,6 +17,7 @@
 #include <csr.h>
 #include <kthread.h>
 #include <vm.h>
+#include <vma.h>
 
 #ifndef __MAX
 #define __MAX(a, b)                 \
@@ -50,6 +51,7 @@ void task_init(void)
 
 	/* Lab2 Task2 */
 	/* Lab4 Task1 */
+	/* Lab5 Task1 */
 }
 
 void switch_to(struct task_struct *next)
@@ -65,16 +67,23 @@ struct task_struct *copy_process(struct task_struct *old)
 {
 	/* Lab2 Task3 */
 	/* Lab4 Task1 */
+	/* Lab5 Task1 */
 
 	return NULL;
 }
 
 noreturn void do_exit(int exit_code)
 {
+	LOG_DEBUG("Exit\n", current->pid);
+	if (current->wait_comp) {
+		complete(current->wait_comp);
+	}
+
 	/* Lab2 Task4 */
 
 	(void)exit_code;
 
+	PANIC("should not be here!\n");
 	__builtin_unreachable();
 }
 
@@ -85,6 +94,7 @@ void release_task(struct task_struct *task)
 
 	/* Lab2 Task4 */
 	/* Lab4 Task1 */
+	/* Lab5 Task1 */
 
 	LOG_DEBUG("Release [PID = %" PRIu64 "] Done\n", pid);
 }
@@ -94,6 +104,9 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
 	struct task_struct *new_task = copy_process(current);
 
 	/* Lab2 Task3 */
+
+	LOG_INFO("created [pid = %" PRIu64 ", fn = %p, arg = %p, task = %p]\n",
+		 new_task->pid, fn, arg, (void *)new_task);
 	return new_task;
 }
 
@@ -102,5 +115,6 @@ struct task_struct *user_mode_thread(void *file)
 	/* Lab4 Task4 */
 	struct task_struct *new_task = copy_process(current);
 
+	LOG_INFO("user process created [pid = %" PRIu64 "]\n", new_task->pid);
 	return new_task;
 }

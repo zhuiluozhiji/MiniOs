@@ -22,9 +22,7 @@ void schedule(void)
 			switch_to(next_task);
 		}
 	} else {
-		LOG_ERR("No suitable task found.\n");
-		for (;;)
-			;
+		PANIC("No suitable task found.\n");
 	}
 	interrupt_restore(&flags);
 }

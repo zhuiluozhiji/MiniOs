@@ -5,6 +5,7 @@
 #define SSTATUS_SIE (1UL << 1)
 #define SSTATUS_SPIE (1UL << 5)
 #define SSTATUS_SPP (1UL << 8)
+#define SSTATUS_SUM (1UL << 18)
 #define SSTATUS_UXL_64 (2UL << 32)
 #define SIE_SSIE (1UL << 1)
 #define SIE_STIE (1UL << 5)
@@ -44,7 +45,7 @@
 #define csr_write(csr, val)                     \
 	({                                      \
 		uint64_t __v = (uint64_t)(val); \
-		asm volatile(/* Lab1 Task3 */); \
+		asm volatile("" /* Lab1 Task3 */); \
 	})
 
 /**

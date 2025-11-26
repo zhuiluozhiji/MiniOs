@@ -5,7 +5,9 @@
 #include <private_kdefs.h>
 #include <mm.h>
 #include <printk.h>
+#include <stdint.h>
 #include <string.h>
+#include <vma.h>
 #include <vm.h>
 #include <log.h>
 
@@ -17,29 +19,16 @@ void start_thread(struct pt_regs *regs, unsigned long pc, unsigned long sp)
 	regs->sp = sp;
 }
 
-static inline uint64_t flags_phdr_to_pte(Elf64_Word p_flags)
-{
-	uint64_t perm = 0;
-
-	if (p_flags & PF_X)
-		perm |= PTE_X;
-	if (p_flags & PF_W)
-		perm |= PTE_W;
-	if (p_flags & PF_R)
-		perm |= PTE_R;
-
-	return perm;
-}
-
 int load_elf_binary(void *file, struct task_struct *task)
 {
 	Elf64_Ehdr *ehdr = (Elf64_Ehdr *)file;
 
 	/* Lab4 Task3 */
-
+	/* Lab5 Task2 */
+	
 	// user stack
-	void *user_stack = alloc_page();
-	create_mapping(/* Lab4 Task3 */ NULL, NULL, NULL, 0, 0);
+	uint64_t user_stack_size = PGSIZE;
+	do_mmap(/* Lab5 Task2*/ NULL, 0, 0, 0, 0, 0, NULL);
 
 	start_thread(/* Lab4 Task3 */ NULL, 0, 0);
 
