@@ -17,6 +17,8 @@ void ret_from_trap(void);
 
 size_t copy_from_user(void *dst, const void *src, size_t len)
 {
+	if(!user_address(src))
+		PANIC("%p is not user address\n", src);
 	csr_set(sstatus, SSTATUS_SUM);
 	// src 指向的用户态内存可能未映射，可能触发缺页异常，未正确实现时这里也会炸
 	memcpy(dst, src, len);
