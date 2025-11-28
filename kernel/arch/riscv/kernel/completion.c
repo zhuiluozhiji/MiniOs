@@ -56,6 +56,7 @@ void complete(struct completion *comp)
 {
 	uint64_t flags;
 	struct task_struct *waiter;
+	LOG_DEBUG("completing completion %p\n", (void *)comp);
 
 	interrupt_save(&flags);
 	if (comp->done != UINT_MAX) {

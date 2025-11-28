@@ -37,7 +37,5 @@ void main()
 		delay(CLOCKS_PER_SEC / 10 * (1 + rand() % 5));
 	}
 
-	// 子进程退出，父进程返回
-	if (pid == 0)
-		exit(0);
+	exit(0);
 }
