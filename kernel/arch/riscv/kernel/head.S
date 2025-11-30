@@ -59,17 +59,26 @@ _start:
     */
 relocate:
     /* Lab3 Task1 s*/
-    li a1, PA2VA_OFFSET
-    la a2, _traps
+    li a1, PA2VA_OFFSET //PA2VA_OFFSET = 高地址映射VA - PA 
+    // 虚拟地址 = 物理地址 + offset 需要把运行时的 PC、SP、trap 地址全部转换到虚拟地址。
+    la a2, _traps // 加载 _traps 的 当前物理地址(还没打开分页)
     
     add ra, ra, a1
     add sp, sp, a1
+
     add a2, a2, a1
     
-    csrw stvec, a2
-    csrw satp, a0
+    csrw stvec, a2 // stvec 是异常入口，设置成 虚拟地址。
+    csrw satp, a0 
+    /*
+    a0 里是 setup_vm() 计算好的 satp 值：
+    - MODE = Sv39
+    - ASID = 0
+    - PPN = early_pg_dir 的物理页号
+    写 satp 会让 CPU 立即开始采用新的虚拟内存结构。
+    */
 
-    sfence.vma
+    sfence.vma // 刷新TLB （防止旧的 TLB 影响新的地址空间）
     /* Lab3 Task1 e*/
 
     ret

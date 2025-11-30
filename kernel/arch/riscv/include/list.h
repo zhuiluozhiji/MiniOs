@@ -110,7 +110,7 @@ static inline void list_del(struct list_head *entry)
 static inline int list_empty(const struct list_head *head)
 {
 	/* Lab2 Task1 */
-	if(head == head->next) return 1;
+	if(head == head->next) return 1;// 判断空链表不能用 NULL，而是 head->next == head (Linux 循环链表从不使用 NULL)
 	else return 0;
 }
 
@@ -129,6 +129,8 @@ static inline int list_empty(const struct list_head *head)
  * @param n 临时变量
  * @param head 链表头
  */
+
+ // 除了 pos 之外，多了一个临时变量 n，用来提前保存 pos 的下一个节点指针。
 #define list_for_each_safe(pos, n, head)                       \
 	for (pos = (head)->next, n = pos->next; pos != (head); \
 	     pos = n, n = pos->next)

@@ -7,8 +7,9 @@
 #include <log.h>
 #include <printk.h>
 
-static LIST_HEAD(free_caches);
-static LIST_HEAD(used_caches);
+static LIST_HEAD(free_caches);   // cache 结构体对象的空闲池
+static LIST_HEAD(used_caches);   // 已经使用的 cache 列表
+
 
 struct kmem_cache *kmem_cache_create(const char *name, size_t size)
 {
@@ -25,7 +26,7 @@ struct kmem_cache *kmem_cache_create(const char *name, size_t size)
 			return cache;
 		}
 	}
-
+	// 如果 free_caches 为空 → 分配一页当成 “kmem_cache 对象池”
 	if (list_empty(&free_caches)) {
 		void *cache_pool = alloc_page();
 
