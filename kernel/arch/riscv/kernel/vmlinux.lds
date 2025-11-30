@@ -39,6 +39,12 @@ SECTIONS
         *(.rodata .rodata.*)
 
         _erodata = .;
+
+        . = ALIGN(0x1000);
+        _sramdisk = .;
+        *(.uapp .uapp*)
+        _eramdisk = .;
+
     } >ramv AT>ram
 
     .data : ALIGN(0x1000) {

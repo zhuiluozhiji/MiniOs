@@ -40,6 +40,7 @@
 #define VA2VPN0(va) (((uint64_t)(va) >> 12) & 0x1ff)
 #define VA2VPN1(va) (((uint64_t)(va) >> 21) & 0x1ff)
 #define VA2VPN2(va) (((uint64_t)(va) >> 30) & 0x1ff) // 从虚拟地址中提取 VPN[2]
+#define VA2VPN(level, va) (((uint64_t)(va) >> (12 + (level) * 9)) & 0x1ff)
 /** 物理 地址/页帧 转换 */
 #define SATP_PA2PPN(pa) (((uint64_t)(pa) >> 12))
 
@@ -48,6 +49,33 @@
 #define PTE_PA2PPN2(pa) (((uint64_t)(pa) >> 2) & PTE_PPN2) // 从物理地址提取 PPN2 因为是PPN2
 #define PTE_PA2PPN1(pa) (((uint64_t)(pa) >> 2) & PTE_PPN1)
 #define PTE_PA2PPN0(pa) (((uint64_t)(pa) >> 2) & PTE_PPN0)
+#define PTE2PA(pte) (((uint64_t)(pte) & PTE_PPN) << 2)
+/** 地址空间判别 */
+static inline int user_address(void *addr)
+{
+	return ((uint64_t)(addr) < VM_USER_STACK_TOP);
+}
+static inline int physical_address(void *addr)
+{
+	return ((uint64_t)(addr) >= PA2VA_OFFSET) &&
+	       ((uint64_t)(addr) < PA2VA_OFFSET + PHY_SIZE);
+}
+static inline int direct_mapped_address(void *addr)
+{
+	return ((uint64_t)(addr) >= VM_DIRECT_START) &&
+	       ((uint64_t)(addr) < VM_DIRECT_END);
+}
+
+/** 页表类型 */
+typedef uint64_t pgd_t;
+extern uint64_t swapper_pg_dir[];
+
+/**
+ * @brief 输出页表内容（调试用）
+ *
+ * @param pgtbl 根页表地址
+ */
+void dump_pgd(pgd_t *pgd);
 
 /**
  * @brief 设置 early_pg_dir 页表
@@ -74,8 +102,23 @@ uint64_t setup_vm_final(void);
  * @param sz 映射的大小
  * @param perm 映射的读写权限
  */
-void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
-		    uint64_t sz, uint64_t perm);
+void create_mapping(pgd_t *pgtbl, void *va, void *pa, uint64_t sz,
+		    uint64_t perm);
+
+/**
+ * @brief 复制页表（深拷贝）
+ *
+ * @param old_pgd 原页表
+ * @return 新页表
+ */
+pgd_t *copy_pgd(pgd_t *old_pgd);
+
+/**
+ * @brief 释放页表及其映射的物理页
+ *
+ * @param pgtbl 根页表
+ */
+void free_pgd(pgd_t *pgtbl);
 
 #endif // __ASSEMBLER__
 

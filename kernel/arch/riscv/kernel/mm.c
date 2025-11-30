@@ -84,6 +84,18 @@ static void buddy_free(uint64_t pfn)
 	interrupt_restore(&flags);
 }
 
+static void buddy_pfn_incref(uint64_t pfn)
+{
+	buddy.ref_cnt[pfn]++;
+}
+
+static void buddy_pfn_decref(uint64_t pfn)
+{
+	if (buddy.ref_cnt[pfn] && !--buddy.ref_cnt[pfn]) {
+		buddy_free(pfn);
+	}
+}
+
 static uint64_t buddy_alloc(size_t nrpages)
 {
 	uint64_t index = 0;
@@ -127,7 +139,7 @@ static uint64_t buddy_alloc(size_t nrpages)
 
 static void buddy_init(void)
 {
-	LOG_INFO("Buddy System Init Start");
+	LOG_INFO("Buddy System Init Start\n");
 	uint64_t buddy_size = (uint64_t)PHY_SIZE / PGSIZE;
 
 	if (!IS_POWER_OF_2(buddy_size))
@@ -176,6 +188,28 @@ void *alloc_page(void)
 void free_pages(void *pa)
 {
 	buddy_free(PHYS2PFN(VA2PA(pa)));
+}
+
+int get_page(void *va)
+{
+	uint64_t pfn = PHYS2PFN(VA2PA(va));
+	// check if the page is allocated
+	if (buddy.ref_cnt[pfn] == 0) {
+		return -1;
+	}
+	buddy_pfn_incref(pfn);
+	return 0;
+}
+
+int put_page(void *va)
+{
+	uint64_t pfn = PHYS2PFN(VA2PA(va));
+	// check if the page is allocated
+	if (buddy.ref_cnt[pfn] == 0) {
+		return -1;
+	}
+	buddy_pfn_decref(pfn);
+	return 0;
 }
 
 void mm_init(void) __attribute__((alias("buddy_init")));

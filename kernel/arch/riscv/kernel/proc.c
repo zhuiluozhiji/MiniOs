@@ -1,3 +1,4 @@
+#include <binfmts.h>
 #include <sched.h>
 #include <stdnoreturn.h>
 #include <mm.h>
@@ -15,6 +16,7 @@
 #include <log.h>
 #include <csr.h>
 #include <kthread.h>
+#include <vm.h>
 
 #ifndef __MAX
 #define __MAX(a, b)                 \
@@ -26,7 +28,9 @@
 #endif
 
 // 外部符号
+extern char _sstack[], _estack[], _sramdisk[];
 void __switch_to(struct task_struct *prev, struct task_struct *next);
+void ret_from_trap(void);
 // 全局变量
 LIST_HEAD(task_list);
 // 本地变量
@@ -46,6 +50,7 @@ void task_init(void)
         kmem_cache_create("task_struct", sizeof(struct task_struct));
 // 创建 task_struct 的 slab 缓存: 每次创建新任务，就用这个缓存来分配 task_struct
 
+<<<<<<< HEAD
     /* Lab2 Task2 */
     // 分配第一个内核进程（init 进程）的 task_struct
     struct task_struct *init_task = kmem_cache_alloc(task_cache);
@@ -59,6 +64,10 @@ void task_init(void)
 	list_add(&init_task->list, &task_list);
 
 	return;
+=======
+	/* Lab2 Task2 */
+	/* Lab4 Task1 */
+>>>>>>> upstream/lab4
 }
 
 
@@ -74,10 +83,15 @@ void switch_to(struct task_struct *next)
 
 struct task_struct *copy_process(struct task_struct *old)
 {
+<<<<<<< HEAD
     // 1 申请 task_struct 空间
     struct task_struct *new_task = kmem_cache_alloc(task_cache);
     if (!new_task)
         return NULL;
+=======
+	/* Lab2 Task3 */
+	/* Lab4 Task1 */
+>>>>>>> upstream/lab4
 
     if (old == NULL) { // 主要是kernel_thread只用到了为0的情况
     memset(new_task, 0, sizeof(struct task_struct)); // 在这里允许 new_task 变成全 0 的任务
@@ -128,9 +142,14 @@ void release_task(struct task_struct *task)
     int pid = task->pid;
     LOG_DEBUG("Release [PID = %" PRIu64 "]\n", pid);
 
+<<<<<<< HEAD
     /* Lab2 Task4 */
     // 从全局任务链表中移除该进程节点
     list_del(&task->list);
+=======
+	/* Lab2 Task4 */
+	/* Lab4 Task1 */
+>>>>>>> upstream/lab4
 
     // 释放该进程的内核栈内存 回收物理内存资源。
     free_pages(task->stack);
@@ -144,6 +163,7 @@ void release_task(struct task_struct *task)
 // 创建一个新的内核线程，并让它从 __kthread(fn, arg) 开始执行”的全部必要工作。
 struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
 {
+<<<<<<< HEAD
     // 创建一个新的内核线程任务结构体
     struct task_struct *task = copy_process(NULL);  // 返回的 task 是一个“干净”的内核线程任务结构体，等待进一步上下文设置。
     if (!task)
@@ -155,6 +175,18 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
     switch_to() 恢复任务时，会把寄存器 ra 设为这个值,然后执行 ret,因此 CPU 会跳转到 __kthread 执行
     */
     // 声明外部符号，说明这个函数实现存在于别的地方，内核调度会把线程“跳转”到这里开始运行。
+=======
+	struct task_struct *new_task = copy_process(current);
+
+	/* Lab2 Task3 */
+	return new_task;
+}
+
+struct task_struct *user_mode_thread(void *file)
+{
+	/* Lab4 Task4 */
+	struct task_struct *new_task = copy_process(current);
+>>>>>>> upstream/lab4
 
     // 配置线程上下文寄存器
     task->thread.ra = (uint64_t)__kthread;      // 返回地址设为 __kthread

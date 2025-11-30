@@ -10,6 +10,8 @@
 #include <log.h>
 #include "test.h"
 
+extern char _sramdisk[];
+
 noreturn void start_kernel(void)
 {
 	printk("Hello, ZJU OS 2025!\n");
@@ -48,7 +50,9 @@ noreturn void start_kernel(void)
 	       num_loops, (time_end - time_start) / CLOCKS_PER_SEC,
 	       time_end - time_start);
 
+	user_mode_thread(_sramdisk); // Lab4 Test
 	kernel_thread(kthreadd, NULL); // Lab2 Test3
+	user_mode_thread(_sramdisk); // Lab4 Test
 	kthread_create(test_sched, NULL); // Lab2 Test4
 
 	/* Lab1 Task4 */

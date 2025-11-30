@@ -33,4 +33,22 @@ void *alloc_page(void);
  */
 void free_pages(void *va);
 
+/**
+ * @brief 增加页表引用计数
+ *
+ * @param va 要增加引用计数的物理内存的虚拟地址
+ * @return 若 va 是无效的，则返回 -1；否则返回 0
+ */
+int get_page(void *va);
+
+/**
+ * @brief 减少页表引用计数
+ *
+ * 当引用计数为 0 时，释放物理内存
+ *
+ * @param va 要减少引用计数的物理内存的虚拟地址
+ * @return 若 va 是无效的，则返回 -1；否则返回 0
+ */
+int put_page(void *va);
+
 #endif

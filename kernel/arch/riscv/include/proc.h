@@ -1,8 +1,18 @@
 #ifndef __PROC_H__
 #define __PROC_H__
 
-/** task_struct 中 thread 字段偏移 */
-#define OFFSETOF_TS_THREAD 24
+/** task_struct 字段偏移 */
+#define TASK_THREAD 24
+#define TASK_KERNEL_SP 152
+#define TASK_USER_SP 160
+#define TASK_PGD 168
+/** 中断上下文大小和偏移 */
+#define PT_SIZE_ON_STACK (35 * 8)
+#define PT_SP 8
+#define PT_SEPC 248
+#define PT_SSTATUS 256
+#define PT_STVAL 264
+#define PT_SCAUSE 272
 
 #ifndef __ASSEMBLER__
 
@@ -12,10 +22,88 @@
 #include <list.h>
 #include <sched.h>
 #include <stdnoreturn.h>
+#include <vm.h>
+#include <csr.h>
 
 register struct task_struct *current asm("tp");
-extern struct task_struct *idle_task;
 extern struct list_head task_list;
+
+/**
+ * @brief Trap 上下文结构体
+ *
+ * _traps() 使用的格式应当与此结构体一致
+ *
+ */
+struct pt_regs {
+	uint64_t ra;
+	uint64_t sp;
+	uint64_t gp;
+	uint64_t tp;
+	uint64_t t0;
+	uint64_t t1;
+	uint64_t t2;
+	uint64_t s0;
+	uint64_t s1;
+	uint64_t a0;
+	uint64_t a1;
+	uint64_t a2;
+	uint64_t a3;
+	uint64_t a4;
+	uint64_t a5;
+	uint64_t a6;
+	uint64_t a7;
+	uint64_t s2;
+	uint64_t s3;
+	uint64_t s4;
+	uint64_t s5;
+	uint64_t s6;
+	uint64_t s7;
+	uint64_t s8;
+	uint64_t s9;
+	uint64_t s10;
+	uint64_t s11;
+	uint64_t t3;
+	uint64_t t4;
+	uint64_t t5;
+	uint64_t t6;
+	/* CSR */
+	uint64_t sepc;
+	uint64_t sstatus;
+	uint64_t stval;
+	uint64_t scause;
+};
+
+_Static_assert(sizeof(struct pt_regs) == PT_SIZE_ON_STACK,
+	       "struct pt_regs wrong size");
+_Static_assert(offsetof(struct pt_regs, sp) == PT_SP,
+	       "struct pt_regs sp offset error");
+_Static_assert(offsetof(struct pt_regs, sepc) == PT_SEPC,
+	       "struct pt_regs sepc offset error");
+_Static_assert(offsetof(struct pt_regs, sstatus) == PT_SSTATUS,
+	       "struct pt_regs sstatus offset error");
+_Static_assert(offsetof(struct pt_regs, stval) == PT_STVAL,
+	       "struct pt_regs stval offset error");
+_Static_assert(offsetof(struct pt_regs, scause) == PT_SCAUSE,
+	       "struct pt_regs scause offset error");
+
+/**
+ * @brief 获取进程的内核栈顶部的 Trap 上下文
+ * @param tsk 进程
+ * @return Trap 上下文指针
+ */
+#define task_pt_regs(tsk)                                     \
+	((struct pt_regs *)((void *)((tsk)->stack) + PGSIZE - \
+			    sizeof(struct pt_regs)))
+
+/**
+ * @brief 判断是否为用户态
+ * @param regs Trap 上下文
+ * @return 是用户态返回 true，否则返回 false
+ */
+static inline int user_mode(struct pt_regs *regs)
+{
+	return (regs->sstatus & SSTATUS_SPP) == 0;
+}
 
 /**
  * @brief 线程上下文结构体
@@ -33,13 +121,22 @@ struct task_struct {
 	struct list_head list; /**< 进程链表 */
 	uint64_t pid; /**< 进程 ID */
 	struct thread_struct thread; /**< 线程上下文 */
-	void *stack; /**< 栈指针 */
+	void *stack; /**< 内核栈 */
 	uint64_t state; /**< 进程状态 */
+	void *kernel_sp;
+	void *user_sp;
+	pgd_t *pgd; /**< 根页表 */
 	struct sched_entity se; /**< 调度实体 */
 };
 
-_Static_assert(offsetof(struct task_struct, thread) == OFFSETOF_TS_THREAD,
-	       "thread offset error");
+_Static_assert(offsetof(struct task_struct, thread) == TASK_THREAD,
+	       "struct task_struct thread offset error");
+_Static_assert(offsetof(struct task_struct, kernel_sp) == TASK_KERNEL_SP,
+	       "struct task_struct kernel_sp offset error");
+_Static_assert(offsetof(struct task_struct, user_sp) == TASK_USER_SP,
+	       "struct task_struct user_sp offset error");
+_Static_assert(offsetof(struct task_struct, pgd) == TASK_PGD,
+	       "struct task_struct pgd offset error");
 
 /**
  * @brief 进程初始化
@@ -59,6 +156,13 @@ void switch_to(struct task_struct *next);
  * @return 新线程
  */
 struct task_struct *kernel_thread(int (*fn)(void *), void *arg);
+
+/**
+ * @brief 创建用户态线程
+ *
+ * @file 待加载的用户态程序
+ */
+struct task_struct *user_mode_thread(void *file);
 
 /**
  * @brief 克隆进程
