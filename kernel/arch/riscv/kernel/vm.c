@@ -12,16 +12,11 @@
 extern uint8_t _stext[];
 extern uint8_t _srodata[];
 extern uint8_t _sdata[];
-extern uint8_t _etext[];    /* text 段结束 */
-extern uint8_t _erodata[];  /* rodata 段结束 */
-extern uint8_t _ebss[];     /* bss 段结束 */
-extern uint8_t _ekernel[];          /* 内核镜像末尾 */
-
+extern uint8_t _ebss[];
 
 /** 直接映射大页表 */
-uint64_t early_pg_dir[PGSIZE / 8] __attribute__((__aligned__(PGSIZE))); //Sv39 每一级页表大小 = 4 KiB = 4096 字节 每个 PTE = 8 字节
-// 所以一个页表能存：PGSIZE / 8 = 512 个 PTE 这是一个一级页表（Page Directory）
-// __attribute__ 4096 要求： 页表首地址必须是 4KiB 对齐
+uint64_t early_pg_dir[PGSIZE / 8] __attribute__((__aligned__(PGSIZE)));
+uint64_t *early_pgtbl = early_pg_dir;
 /**  */
 uint64_t swapper_pg_dir[PGSIZE / 8] __attribute__((__aligned__(PGSIZE)));
 
@@ -131,72 +126,31 @@ satp:
     return 0;
 }
 
-
-
 uint64_t setup_vm_final(void)
 {
-    // 清空页目录，准备建立最终页表
-    memset(swapper_pg_dir, 0, PGSIZE);
+	memset(swapper_pg_dir, 0, PGSIZE);
 
-    /* ----------- 段地址获取 ----------- */
-    uint64_t va_text_start   = (uint64_t)_stext; // .text 段起始（内核代码起始地址）
-    uint64_t va_text_end     = (uint64_t)_etext; // .text 段结束
-    uint64_t va_ro_start     = (uint64_t)_srodata; // .rodata 段起始（只读数据）
-    uint64_t va_ro_end       = (uint64_t)_erodata; // .rodata 段结束
-    uint64_t va_data_start   = (uint64_t)_sdata;// .data 段起始（可写数据）
-    uint64_t va_data_end     = (uint64_t)_ebss;// .bss 段结束（未初始化数据）
+	/* Lab3 Task2 */
+	// .text: 可读可执行
+	create_mapping(swapper_pg_dir, (void *)_stext, (void *)VA2PA(_stext),
+		       (uint64_t)_srodata - (uint64_t)_stext,
+		       PTE_V | PTE_R | PTE_X | PTE_A | PTE_D);
+
+	// .rodata: 只读
+	create_mapping(swapper_pg_dir, (void *)_srodata,
+		       (void *)VA2PA(_srodata),
+		       (uint64_t)_sdata - (uint64_t)_srodata,
+		       PTE_V | PTE_R | PTE_A | PTE_D);
+
+	// .data + .bss 与剩余物理内存: 可写
+	create_mapping(swapper_pg_dir, (void *)_sdata, (void *)VA2PA(_sdata),
+		       PHY_END - (uint64_t)VA2PA(_sdata),
+		       PTE_V | PTE_R | PTE_W | PTE_A | PTE_D);
 
 
 
-    // 计算对应物理地址
-    uint64_t pa_text_start   = VA2PA((void *)va_text_start);
-    // uint64_t pa_text_end     = VA2PA((void *)va_text_end);
-    uint64_t pa_ro_start     = VA2PA((void *)va_ro_start);
-    //uint64_t pa_ro_end       = VA2PA((void *)va_ro_end);
-    uint64_t pa_data_start   = VA2PA((void *)va_data_start);
-    //uint64_t pa_data_end     = VA2PA((void *)va_data_end);
-
-    /* ----------- 权限定义 ----------- */
-    const uint64_t attr_text   = PTE_V | PTE_X | PTE_R | PTE_A | PTE_D;  // 代码段(可执行 + 只读：)
-    const uint64_t attr_rodata = PTE_V | PTE_R | PTE_A | PTE_D;          // 只读段(需要映射成 只读，不可执行：)
-    const uint64_t attr_data   = PTE_V | PTE_R | PTE_W | PTE_A | PTE_D;  // 数据段(需要映射成 可读写)
-
-    /* ----------- 建立内核映射 ----------- */
-    if (va_text_end > va_text_start) { 
-        create_mapping(swapper_pg_dir,
-                       (void *)va_text_start, (void *)pa_text_start,
-                       va_text_end - va_text_start, attr_text);
-    }
-
-    if (va_ro_end > va_ro_start) {
-        create_mapping(swapper_pg_dir,
-                       (void *)va_ro_start, (void *)pa_ro_start,
-                       va_ro_end - va_ro_start, attr_rodata);
-    }
-
-    if (va_data_end > va_data_start) {
-        create_mapping(swapper_pg_dir,
-                       (void *)va_data_start, (void *)pa_data_start,
-                       va_data_end - va_data_start, attr_data);
-    }
-
-    /* ----------- 建立物理内存直映射 ----------- */
-    uint64_t va_phys_base = VM_DIRECT_START + OPENSBI_SIZE; // 虚拟地址直映区的起点（跳过 OpenSBI）
-    uint64_t pa_phys_base = PHY_START + OPENSBI_SIZE; // 对应的物理地址（跳过 OpenSBI）
-// 在内核虚拟地址空间中创建一块区域，使 VA 和物理地址 PA 相差一个固定偏移。在内核虚拟地址空间中创建一块区域，使 VA 和物理地址 PA 相差一个固定偏移。
-// 物理内存最低处是 OpenSBI 占据（Bootloader）,从 OpenSBI 之后才是可用 RAM
-    if (PHY_SIZE - OPENSBI_SIZE > 0) {
-        create_mapping(swapper_pg_dir,
-                       (void *)va_phys_base, (void *)pa_phys_base,
-                       PHY_SIZE - OPENSBI_SIZE, PTE_V | PTE_R | PTE_W | PTE_A | PTE_D);
-    }// Direct Mapping（恒等映射/直映映射，只是 VA 不是等于 PA，而是 VA = PA + 偏移量）。
-
-    /* ----------- 返回 SATP 值 ----------- */
-    uint64_t pgdir_pa = VA2PA((void *)swapper_pg_dir);
-    uint64_t satp_val = (8UL << 60) | SATP_PA2PPN(pgdir_pa);
-    return satp_val;
+	return (SATP_MODE_SV39 | (SATP_PA2PPN(VA2PA(swapper_pg_dir)) & 0xFFFFFFFFFFF));
 }
-
 
 // 它把一段连续物理地址 [pa, pa+sz] 映射到虚拟地址 [va, va+sz]，每次映射一页（4KB）。
 /*
@@ -208,7 +162,6 @@ perm：权限位（RWX + V）
 void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
                     uint64_t sz, uint64_t perm)
 {
-<<<<<<< HEAD
     // 遍历每一页，逐页建立映射
     for (uint64_t offset = 0; offset < sz; offset += PGSIZE) { // 按页创建映射，每次偏移 4096 字节。
         void *cur_va = (void *)((uint64_t)va + offset);// 当前页的 地址
@@ -245,18 +198,84 @@ void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
             table[leaf_idx] = PTE_PA2PPN(cur_pa) | perm;//最终写入 leaf PTE（真正的页映射）
         }
     }
-}
-=======
+
 	/* Lab3 Task2 */
 }
 
-pgd_t *copy_pgd(pgd_t *old_pgd)
-{
-	/* Lab4 Task1 */
-	pgd_t *new_pgd = (pgd_t *)alloc_page();
-	memset(new_pgd, 0, PGSIZE);
 
-	return new_pgd;
+
+pgd_t *copy_pgd(pgd_t *current_pgd)
+{
+    /* Lab4 Task1: Deep copy page table */
+    // 1. 分配新的页目录基地址 (L2 Page Table)
+    pgd_t *target_pgd = (pgd_t *)alloc_page();
+    memset(target_pgd, 0, PGSIZE);
+
+    // 2. 遍历 L2 页表项 (Top Level)
+    for (uint64_t idx2 = 0; idx2 < 512; idx2++) {
+        uint64_t pte_l2 = current_pgd[idx2];
+
+        // 如果页表项无效，跳过
+        if ((pte_l2 & PTE_V) == 0)
+            continue;
+
+        // 3. 内核空间地址检查：直接共享 (Shallow Copy)
+        // 判断索引是否在内核直映区范围内
+        if (idx2 >= VA2VPN2(VM_DIRECT_START) && idx2 <= VA2VPN2(VM_DIRECT_END)) {
+            target_pgd[idx2] = pte_l2;
+            continue;
+        }
+
+        // 4. 用户空间：深拷贝 L1 页表
+        // 获取源 L1 页表的虚拟地址
+        uint64_t *src_l1_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l2));
+        // 分配新的 L1 页表物理页
+        uint64_t *dst_l1_tbl = (uint64_t *)alloc_page();
+        memset(dst_l1_tbl, 0, PGSIZE);
+
+        // 遍历 L1 页表项 (Middle Level)
+        for (uint64_t idx1 = 0; idx1 < 512; idx1++) {
+            uint64_t pte_l1 = src_l1_tbl[idx1];
+            
+            // 检查有效位
+            if (!(pte_l1 & PTE_V))
+                continue;
+
+            // 5. 深拷贝 L0 页表
+            // 获取源 L0 页表的虚拟地址
+            uint64_t *src_l0_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l1));
+            // 分配新的 L0 页表
+            uint64_t *dst_l0_tbl = (uint64_t *)alloc_page();
+            memset(dst_l0_tbl, 0, PGSIZE);
+
+            // 遍历 L0 页表项 (Leaf Level)
+            for (uint64_t idx0 = 0; idx0 < 512; idx0++) {
+                uint64_t pte_l0 = src_l0_tbl[idx0];
+
+                if ((pte_l0 & PTE_V) == 0)
+                    continue;
+
+                // 6. 深拷贝物理数据页 (Data Page)
+                void *src_data_page = (void *)PA2VA(PTE2PA(pte_l0));
+                void *dst_data_page = alloc_page();
+                
+                // 复制实际内存数据
+                memcpy(dst_data_page, src_data_page, PGSIZE);
+
+                // 构造新的 L0 PTE，保留原有的权限标志
+                uint64_t flags = pte_l0 & 0x3FF; // 提取低 10 位权限
+                dst_l0_tbl[idx0] = PTE_PA2PPN(VA2PA(dst_data_page)) | flags;
+            }
+
+            // 将新的 L0 页表链接到 L1 页表项
+            dst_l1_tbl[idx1] = PTE_PA2PPN(VA2PA(dst_l0_tbl)) | PTE_V;
+        }
+
+        // 将新的 L1 页表链接到 L2 (根) 页表项
+        target_pgd[idx2] = PTE_PA2PPN(VA2PA(dst_l1_tbl)) | PTE_V;
+    }
+
+    return target_pgd;
 }
 
 void free_pgd(pgd_t *pgtbl)
@@ -299,4 +318,3 @@ void free_pgd(pgd_t *pgtbl)
 	}
 	put_page(pgtbl);
 }
->>>>>>> upstream/lab4

@@ -1,4 +1,4 @@
-#ifndef __PROC_H__
+#ifndef __PROC_H__	
 #define __PROC_H__
 
 /** task_struct 字段偏移 */
@@ -13,6 +13,12 @@
 #define PT_SSTATUS 256
 #define PT_STVAL 264
 #define PT_SCAUSE 272
+
+#define OFFSETOF_TS_THREAD 24
+
+
+
+
 
 #ifndef __ASSEMBLER__
 

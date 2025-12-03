@@ -88,59 +88,62 @@ static const char *scause_str(uint64_t scause)
 
 void do_stip(void)
 {
-    /* Lab1 Task4 */
-    // 设置下一个时钟中断，延迟 TIMER_INTERVAL
-    uint64_t current_time;
-    asm volatile("csrr %0, time" : "=r"(current_time));
-    sbi_set_timer(current_time + TIMER_INTERVAL);
-}
+	/* Lab1 Task4 */
+
+	uint64_t __v;
+	asm volatile("csrr %0, time" : "=r"(__v));
+	sbi_set_timer(__v + TIMER_INTERVAL);
+	schedule();
+};
 
 void do_ssip(void)
 {
-    // 清除 supervisor software interrupt pending 位
-    asm volatile("csrc sip, %0" :: "r"(0x2));
+	/* Lab1 Task3 */
+	csr_clear(sip, SIP_SSIP);
 }
 
-<<<<<<< HEAD
 
-void trap_handler(uint64_t sepc, uint64_t scause, uint64_t stval)
-{
-	switch (scause) {
-	/* Lab1 Task3 */
-	case SCAUSE_SSI:
-	printk("Supervisor software interrupt\n");
-	do_ssip();
-	break;
-=======
 void do_ecall_u(struct pt_regs *regs)
 {
 	syscall_handler(regs, regs->a7);
 	regs->sepc += 4;
 }
 
+
 void trap_handler(struct pt_regs *regs)
 {
-	switch (regs->scause) {
->>>>>>> upstream/lab4
-	/* Lab1 Task4 */
-	case SCAUSE_STI:
-	do_stip();
-	break;
+    // 根据 scause 寄存器的值，判断是哪种异常或中断
+    switch (regs->scause) {
+        
+        /* Supervisor Timer Interrupt (时钟中断) */
+        case SCAUSE_STI:
+            // 处理时钟中断，设置下一个时钟中断，并触发调度
+            do_stip();
+            break;
+            
+        /* Environment call from user mode (系统调用) */
+        case SCAUSE_ECALL_U:
+            // 处理来自用户态的 ecall 异常
+            // 内部会调用 syscall_handler，并执行 regs->sepc += 4 跳过 ecall 指令
+            do_ecall_u(regs);
+            break;
+            
+        /* Supervisor software interrupt (软中断) */
+        case SCAUSE_SSI:
+            // 处理软中断，通常用于 IPI 或进程间通信
+            do_ssip();
+            break;
+            
+        default:
+            // 捕获所有未处理的异常，通常是致命错误
+            // 打印错误信息，然后进入死循环
+            LOG_ERR("existing trap is unhandled! : scause = %s (0x%" PRIx64
+                "), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
+                scause_str(regs->scause), regs->scause, regs->sepc,
+                regs->stval);
+            // 致命错误，进入死循环等待 GDB 介入或重启
+            for (;;)
+                ;
+    }
 
-	default:
-		LOG_ERR("Unhandled trap: scause = %s (0x%" PRIx64
-			"), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
-			scause_str(regs->scause), regs->scause, regs->sepc,
-			regs->stval);
-		for (;;)
-			;
-	}
-
-
-	/* Lab2 Task4 */
-
-	
-
-
-    schedule();
 }

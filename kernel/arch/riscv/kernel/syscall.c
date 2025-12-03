@@ -6,11 +6,64 @@
 #include <sbi.h>
 #include <printk.h>
 
+
+#define PTE_GET_PA(pte) (((uint64_t)(pte) >> 10) << 12)
+
+// static uint64_t UVA2PA(const void *va)
+// {
+// 	/* Lab4 Task5 */
+// 	return 0;
+// }
+
+
+
+
+
+
 static uint64_t UVA2PA(const void *va)
 {
-	/* Lab4 Task5 */
-	return 0;
+    /* Lab4 Task5 */
+    const uint64_t u_vaddr = (uint64_t)va;          // 将传入的用户虚拟地址转换为64位整数
+    const pgd_t *root_pgtbl = current->pgd;         // 获取当前进程的页目录（根页表）
+
+    // L2 Page Table Lookup (二级页表查找)
+    // 根据虚拟地址的 VPN[2]（最高级别页表索引）从根页表中取出对应的页表项
+    const uint64_t l2_pte = root_pgtbl[VA2VPN2(u_vaddr)];
+    if (!(l2_pte & PTE_V)) {                         // 检查该页表项是否有效（PTE_V位）
+        LOG_ERR("PTE2 is invalid !\n");
+        return 0;                                    // 无效则返回0表示失败
+    }
+
+    // L1 Page Table Lookup (一级页表查找)
+    // 根据 L2 页表项中的物理页框地址，将其转换为虚拟地址后访问 L1 页表
+    const uint64_t *l1_pgtbl = (uint64_t *)PA2VA(PTE2PA(l2_pte));
+    // 取出 L1 页表中虚拟地址对应的页表项
+    const uint64_t l1_pte = l1_pgtbl[VA2VPN1(u_vaddr)];
+    if (!(l1_pte & PTE_V)) {                         // 检查有效性
+        LOG_ERR("PTE1 is invalid !\n");
+        return 0;
+    }
+
+    // L0 Page Table Lookup (零级页表查找)
+    // 同理，解析 L1 页表项指向的物理页框，转换为虚拟地址访问 L0 页表
+    const uint64_t *l0_pgtbl = (uint64_t *)PA2VA(PTE2PA(l1_pte));
+    // 取出 L0 页表对应的页表项
+    const uint64_t l0_pte = l0_pgtbl[VA2VPN0(u_vaddr)];
+
+    if (!(l0_pte & PTE_V)) {                         // 再次检查页表项有效性
+        LOG_ERR("PTE0 is invalid !\n");
+        return 0;
+    }
+
+    // 计算最终物理地址
+    // 取出 L0 页表项中的物理页框基地址
+    const uint64_t phys_addr_base = PTE2PA(l0_pte);
+    // 返回物理地址 = 物理页框基地址 + 虚拟地址页内偏移
+    return phys_addr_base | (u_vaddr & (PGSIZE - 1));
 }
+
+
+
 
 long sys_ni_syscall(const struct pt_regs *regs)
 {
@@ -34,6 +87,55 @@ long sys_write(const struct pt_regs *regs)
 
 	return count;
 }
+
+/* [关键修复] sys_write: 必须循环处理，防止跨页导致物理地址不连续 */
+// long sys_write(const struct pt_regs *regs)
+// {
+//     unsigned fd = regs->a0;
+//     const char *buf = (const char *)regs->a1;
+//     size_t count = regs->a2;
+
+//     if (fd != 1) {
+//         LOG_ERR("sys_write: unsupported file descriptor: %u\n", fd);
+//         return -1;
+//     }
+    
+//     if (count == 0 || buf == NULL) return 0;
+
+//     size_t sent = 0;
+//     while (sent < count) {
+//         // 1. 获取当前游标位置的虚拟地址
+//         const char *current_va = buf + sent;
+        
+//         // 2. 转换为物理地址
+//         uint64_t pa = UVA2PA(current_va);
+//         if (pa == 0) return -1; // 地址非法
+
+//         // 3. 计算当前页剩余空间
+//         // 物理地址在页内的偏移 = 虚拟地址在页内的偏移
+//         uint64_t page_offset = (uint64_t)current_va & (PGSIZE - 1);
+//         size_t left_in_page = PGSIZE - page_offset;
+
+//         // 4. 决定本次发送多少字节 (不能跨越页边界)
+//         size_t to_send = count - sent;
+//         if (to_send > left_in_page) {
+//             to_send = left_in_page;
+//         }
+
+//         // 5. 调用 SBI
+//         sbi_debug_console_write(to_send, pa, 0);
+
+//         // 6. 更新游标
+//         sent += to_send;
+//     }
+
+//     return sent;
+// }
+
+
+
+
+
 
 long sys_getpid(const struct pt_regs *regs)
 {

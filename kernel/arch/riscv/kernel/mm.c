@@ -189,7 +189,10 @@ void free_pages(void *pa)
 {
 	buddy_free(PHYS2PFN(VA2PA(pa)));
 }
-
+// 增加一个物理页的引用计数
+/*
+当一个内核对象（例如页表中的一个 PTE、或者一个进程结构体）开始引用某个物理页时，就应该调用
+*/
 int get_page(void *va)
 {
 	uint64_t pfn = PHYS2PFN(VA2PA(va));

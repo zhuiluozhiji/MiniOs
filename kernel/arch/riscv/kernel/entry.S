@@ -1,118 +1,225 @@
 #include "private_kdefs.h"
 #include "csr.h"
 #include "proc.h"
+
     .section .text.entry
     .align 2
     .globl _traps
 _traps:
+    /* 1. 交换 sscratch 和 tp */
+    /* 如果来自用户态: sscratch=PCB, tp=UserTP -> 交换后 tp=PCB, sscratch=UserTP */
+    /* 如果来自内核态: sscratch=0,   tp=PCB    -> 交换后 tp=0,   sscratch=PCB */
+    csrrw tp, sscratch, tp
 
-    /* Lab1 Task3: 保存现场，将所有通用寄存器压栈 */
-    addi sp, sp, -256         # 为30个寄存器分配栈空间，每个8字节
-    sd ra, 0(sp)              # 保存返回地址
-    sd t0, 8(sp)              # 保存临时寄存器 t0
-    sd t1, 16(sp)
-    sd t2, 24(sp)
-    sd t3, 32(sp)
-    sd t4, 40(sp)
-    sd t5, 48(sp)
-    sd t6, 56(sp)
-    sd a0, 64(sp)             # 保存函数参数寄存器 a0-a7
-    sd a1, 72(sp)
-    sd a2, 80(sp)
-    sd a3, 88(sp)
-    sd a4, 96(sp)
-    sd a5, 104(sp)
-    sd a6, 112(sp)
-    sd a7, 120(sp)
-    sd s0, 128(sp)            # 保存保存寄存器 s0-s11
-    sd s1, 136(sp)
-    sd s2, 144(sp)
-    sd s3, 152(sp)
-    sd s4, 160(sp)
-    sd s5, 168(sp)
-    sd s6, 176(sp)
-    sd s7, 184(sp)
-    sd s8, 192(sp)
-    sd s9, 200(sp)
-    sd s10, 208(sp)
-    sd s11, 216(sp)
-    sd gp, 224(sp)            # 保存全局指针
-    sd tp, 232(sp)            # 保存线程指针
-    /* Lab4 Task2 */
-    /* Lab1 Task3 */
+    /* 2. 判断来源：如果 tp != 0 (x0)，说明来自用户态 */
+    bne tp, x0, user_in_trap
 
+    /* --- 来自内核态 (Nested Trap) --- */
+    /* 恢复 tp (现在 tp 指向 PCB, sscratch 恢复为 0) */
+    csrrw tp, sscratch, tp 
+    /* 内核态无需切换栈，直接跳转到保存逻辑 */
+    j stack_complete
 
-    csrr t0, sstatus
-    sd t0, 240(sp)         // 保存 sstatus 寄存器
+user_in_trap:
+    /* --- 来自用户态 --- */
+    /* 保存 User SP 到 PCB (TASK_USER_SP 在 proc.h 中定义 = 160) */
+    sd sp, TASK_USER_SP(tp)
+    /* 从 PCB 加载 Kernel SP (TASK_KERNEL_SP 在 proc.h 中定义 = 152) */
+    ld sp, TASK_KERNEL_SP(tp)
+
+stack_complete:
+    /* 3. 在内核栈上分配空间 (35 * 8 = 280 字节) */
+    addi sp, sp, -280
+
+    /* 4. 保存通用寄存器 (除了 sp, tp, t0) */
+    /* 按照 struct pt_regs 的布局直接使用数字偏移量 */
+    
+    sd x1, 0(sp)    /* ra */
+    /* sp (x2) 后面单独处理，位置是 8(sp) */
+    sd x3, 16(sp)   /* gp */
+    /* tp (x4) 后面单独处理，位置是 24(sp) */
+    sd x5, 32(sp)   /* t0 */
+    sd x6, 40(sp)   /* t1 */
+    sd x7, 48(sp)   /* t2 */
+    sd x8, 56(sp)   /* s0 */
+    sd x9, 64(sp)   /* s1 */
+    sd x10, 72(sp)  /* a0 */
+    sd x11, 80(sp)  /* a1 */
+    sd x12, 88(sp)  /* a2 */
+    sd x13, 96(sp)  /* a3 */
+    sd x14, 104(sp) /* a4 */
+    sd x15, 112(sp) /* a5 */
+    sd x16, 120(sp) /* a6 */
+    sd x17, 128(sp) /* a7 */
+    sd x18, 136(sp) /* s2 */
+    sd x19, 144(sp) /* s3 */
+    sd x20, 152(sp) /* s4 */
+    sd x21, 160(sp) /* s5 */
+    sd x22, 168(sp) /* s6 */
+    sd x23, 176(sp) /* s7 */
+    sd x24, 184(sp) /* s8 */
+    sd x25, 192(sp) /* s9 */
+    sd x26, 200(sp) /* s10 */
+    sd x27, 208(sp) /* s11 */
+    sd x28, 216(sp) /* t3 */
+    sd x29, 224(sp) /* t4 */
+    sd x30, 232(sp) /* t5 */
+    sd x31, 240(sp) /* t6 */
+
+    /* 5. 保存 CSR 寄存器 */
     csrr t0, sepc
-    sd t0, 248(sp)         // 保存 sepc 寄存器
+    sd t0, 248(sp)  /* PT_SEPC */
+    csrr t0, sstatus
+    sd t0, 256(sp)  /* PT_SSTATUS */
+    csrr t0, stval
+    sd t0, 264(sp)  /* PT_STVAL */
+    csrr t0, scause
+    sd t0, 272(sp)  /* PT_SCAUSE */
+
+    /* 6. 特殊处理 SP 和 TP 的保存 */
+    /* 读取刚才保存的 sstatus */
+    ld t0, 256(sp)
+    andi t0, t0, SSTATUS_SPP
+    /* 如果 SPP != 0 (Supervisor)，跳转到内核态保存逻辑 */
+    bnez t0, kernel_sp_save
+
+user_sp_save:
+    /* Case: User Mode -> Kernel Mode */
+    /* 原始 SP: 存在 PCB 的 TASK_USER_SP 中 */
+    ld t0, TASK_USER_SP(tp)
+    sd t0, 8(sp)    /* x2 (sp) 在 pt_regs 中的偏移是 8 */
+    
+    /* 原始 TP: 存在 sscratch 中 (因为开头交换过) */
+    csrr t0, sscratch
+    sd t0, 24(sp)   /* x4 (tp) 在 pt_regs 中的偏移是 24 */
+    
+    j end_sp_save
+
+kernel_sp_save:
+    /* Case: Kernel Mode -> Kernel Mode */
+    /* 原始 SP: 就是当前 sp + 栈帧大小 (280) */
+    addi t0, sp, 280
+    sd t0, 8(sp)
+    
+    /* 原始 TP: 就是当前的 tp */
+    sd tp, 24(sp)
+
+end_sp_save:
+    /* 7. 调用 C 语言 Trap 处理函数 */
+    mv a0, sp      /* 参数 regs 指向当前栈顶 */
+    call trap_handler
+
+    /* --- Trap 返回逻辑 --- */
     .globl ret_from_trap
 ret_from_trap:
-    ld a0, PT_SSTATUS(sp)
-    andi a0, a0, SSTATUS_SPP
-    bnez a0, 1f
-    /* 返回用户态 */
-    addi a0, sp, PT_SIZE_ON_STACK
-    sd a0, TASK_KERNEL_SP(tp)
+    /* 1. 判断返回到哪里 */
+    ld t0, 256(sp)  /* PT_SSTATUS */
+    andi t0, t0, SSTATUS_SPP
+    bnez t0, ret_to_kernel
 
-    csrw sscratch, tp
+ret_to_user:
+    /* Case: 返回用户态 */
+    /* 保存当前 Kernel SP 到 PCB (下次 Trap 用) */
+    addi t1, sp, 280
+    sd t1, TASK_KERNEL_SP(tp)
 
-    /* 继续在内核态 */
-1:
-    /* Lab1 Task3 */
-
-    /* 读取 Trap 信息: 保存异常/中断上下文 */
-    csrr a0, sepc             # 异常程序计数器
-    csrr a1, scause           # 异常/中断原因
-    csrr a2, stval            # 异常相关值
-
-    call trap_handler         # 调用C函数处理Trap
-
-    /* Lab1 Task3: 恢复现场，将寄存器从栈中恢复 */
-    ld ra, 0(sp)
-    ld t0, 8(sp)
-    ld t1, 16(sp)
-    ld t2, 24(sp)
-    ld t3, 32(sp)
-    ld t4, 40(sp)
-    ld t5, 48(sp)
-    ld t6, 56(sp)
-    ld a0, 64(sp)
-    ld a1, 72(sp)
-    ld a2, 80(sp)
-    ld a3, 88(sp)
-    ld a4, 96(sp)
-    ld a5, 104(sp)
-    ld a6, 112(sp)
-    ld a7, 120(sp)
-    ld s0, 128(sp)
-    ld s1, 136(sp)
-    ld s2, 144(sp)
-    ld s3, 152(sp)
-    ld s4, 160(sp)
-    ld s5, 168(sp)
-    ld s6, 176(sp)
-    ld s7, 184(sp)
-    ld s8, 192(sp)
-    ld s9, 200(sp)
-    ld s10, 208(sp)
-    ld s11, 216(sp)
-    ld gp, 224(sp)
-    ld tp, 232(sp)
-
-    ld t0, 240(sp)         // 恢复 sstatus 寄存器
+    /* 恢复 CSR */
+    ld t0, 256(sp)
     csrw sstatus, t0
-    ld t0, 248(sp)         // 恢复 sepc 寄存器
+    ld t0, 248(sp)
     csrw sepc, t0
 
+    /* 准备 User TP 到 sscratch，以便最后一步交换 */
+    ld t0, 24(sp)  /* PT_TP */
+    csrw sscratch, t0 
 
-    addi sp, sp, 256          # 恢复栈指针
+    /* 恢复通用寄存器 (除了 sp, tp) */
+    ld x1, 0(sp)
+    ld x3, 16(sp)
+    /* tp(x4) 稍后处理 */
+    ld x5, 32(sp)
+    ld x6, 40(sp)
+    ld x7, 48(sp)
+    ld x8, 56(sp)
+    ld x9, 64(sp)
+    ld x10, 72(sp)
+    ld x11, 80(sp)
+    ld x12, 88(sp)
+    ld x13, 96(sp)
+    ld x14, 104(sp)
+    ld x15, 112(sp)
+    ld x16, 120(sp)
+    ld x17, 128(sp)
+    ld x18, 136(sp)
+    ld x19, 144(sp)
+    ld x20, 152(sp)
+    ld x21, 160(sp)
+    ld x22, 168(sp)
+    ld x23, 176(sp)
+    ld x24, 184(sp)
+    ld x25, 192(sp)
+    ld x26, 200(sp)
+    ld x27, 208(sp)
+    ld x28, 216(sp)
+    ld x29, 224(sp)
+    ld x30, 232(sp)
+    ld x31, 240(sp)
 
-    /* 返回到触发Trap前的S模式执行点 */
-    sret                       # 从S模式返回
+    /* 恢复 User SP */
+    ld sp, 8(sp)
+
+    /* 恢复 User TP: 交换 tp (PCB) 和 sscratch (User TP) */
+    csrrw tp, sscratch, tp
+    
+    sret
+
+ret_to_kernel:
+    /* Case: 返回内核态 */
+    ld t0, 256(sp)
+    csrw sstatus, t0
+    ld t0, 248(sp)
+    csrw sepc, t0
+
+    /* 恢复所有通用寄存器 (包括 tp, 偏移 24) */
+    ld x1, 0(sp)
+    ld x3, 16(sp)
+    ld x4, 24(sp)
+    ld x5, 32(sp)
+    ld x6, 40(sp)
+    ld x7, 48(sp)
+    ld x8, 56(sp)
+    ld x9, 64(sp)
+    ld x10, 72(sp)
+    ld x11, 80(sp)
+    ld x12, 88(sp)
+    ld x13, 96(sp)
+    ld x14, 104(sp)
+    ld x15, 112(sp)
+    ld x16, 120(sp)
+    ld x17, 128(sp)
+    ld x18, 136(sp)
+    ld x19, 144(sp)
+    ld x20, 152(sp)
+    ld x21, 160(sp)
+    ld x22, 168(sp)
+    ld x23, 176(sp)
+    ld x24, 184(sp)
+    ld x25, 192(sp)
+    ld x26, 200(sp)
+    ld x27, 208(sp)
+    ld x28, 216(sp)
+    ld x29, 224(sp)
+    ld x30, 232(sp)
+    ld x31, 240(sp)
+
+    /* 恢复 Kernel SP (加上栈帧大小) */
+    addi sp, sp, 280
+    
+    sret
 
     .globl __switch_to
 __switch_to:
+    /* 使用 TASK_THREAD 等宏，这些在 proc.h 中是有的 */
     sd ra, TASK_THREAD+0*8(a0)
     sd sp, TASK_THREAD+1*8(a0)
     sd s0, TASK_THREAD+2*8(a0)
