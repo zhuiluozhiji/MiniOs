@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <list.h>
 
+#define LOG_PREFIX "\x1b[34m[Lab2 Task1]\x1b[0m "
+
 #define MAX_NODES 10
 struct list_snapshot {
 	int ids[MAX_NODES];
@@ -34,7 +36,7 @@ static void record_list(struct list_head *head)
 
 int test_list(void *)
 {
-	printk("\n[Lab2 Task1] Doubly-linked List Test\n");
+	printk("\n" LOG_PREFIX "Doubly-linked List Test\n");
 	struct test_node nodes[MAX_NODES];
 	int next_node = 0;
 
@@ -79,6 +81,8 @@ int test_list(void *)
 	}
 
 	record_list(&test_list_head);
+
+	printk(LOG_PREFIX "List Test Completed\n");
 
 	return 0;
 }

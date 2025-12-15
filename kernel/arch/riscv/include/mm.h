@@ -3,6 +3,7 @@
 
 #include <private_kdefs.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /** 页帧号转物理地址 */
 #define PFN2PHYS(x) (((uint64_t)(x) << 12) + PHY_START)
@@ -40,6 +41,14 @@ void free_pages(void *va);
  * @return 若 va 是无效的，则返回 -1；否则返回 0
  */
 int get_page(void *va);
+
+/**
+ * @brief 获取页表引用计数
+ *
+ * @param va 要获取引用计数的物理内存的虚拟地址
+ * @return 引用计数
+ */
+uint64_t refcnt_page(void *va);
 
 /**
  * @brief 减少页表引用计数

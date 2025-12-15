@@ -36,6 +36,7 @@ SECTIONS
     .rodata : ALIGN(0x1000) {
         _srodata = .;
 
+        *(.srodata .srodata.*)
         *(.rodata .rodata.*)
 
         _erodata = .;
@@ -50,6 +51,7 @@ SECTIONS
     .data : ALIGN(0x1000) {
         _sdata = .;
 
+        *(.sdata .sdata.*)
         *(.data .data.*)
         *(.got .got.*)
 

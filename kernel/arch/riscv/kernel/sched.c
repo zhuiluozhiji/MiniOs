@@ -83,3 +83,14 @@ void schedule(void)
     }
     interrupt_restore(&irq_flags);
 }
+	if (next_task) {
+		if (next_task != current) {
+			LOG_DEBUG("Schedule to [PID = %" PRIu64 "]\n",
+				  next_task->pid);
+			switch_to(next_task);
+		}
+	} else {
+		PANIC("No suitable task found.\n");
+	}
+	interrupt_restore(&flags);
+}

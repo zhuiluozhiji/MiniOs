@@ -30,6 +30,8 @@
 #include <stdnoreturn.h>
 #include <vm.h>
 #include <csr.h>
+#include <completion.h>
+#include <log.h>
 
 register struct task_struct *current asm("tp");
 extern struct list_head task_list;
@@ -112,6 +114,14 @@ static inline int user_mode(struct pt_regs *regs)
 }
 
 /**
+ * @brief 内存管理结构体
+ */
+struct mm_struct {
+	pgd_t *pgd; /**< 根页表 */
+	struct list_head mmap; /**< 虚拟内存区域链表 */
+};
+
+/**
  * @brief 线程上下文结构体
  */
 struct thread_struct {
@@ -131,8 +141,9 @@ struct task_struct {
 	uint64_t state; /**< 进程状态 */
 	void *kernel_sp;
 	void *user_sp;
-	pgd_t *pgd; /**< 根页表 */
+	struct mm_struct mm; /**< 内存管理结构体 */
 	struct sched_entity se; /**< 调度实体 */
+	struct completion *wait_comp; /**< 进程等待的 completion */
 };
 
 _Static_assert(offsetof(struct task_struct, thread) == TASK_THREAD,
@@ -141,7 +152,9 @@ _Static_assert(offsetof(struct task_struct, kernel_sp) == TASK_KERNEL_SP,
 	       "struct task_struct kernel_sp offset error");
 _Static_assert(offsetof(struct task_struct, user_sp) == TASK_USER_SP,
 	       "struct task_struct user_sp offset error");
-_Static_assert(offsetof(struct task_struct, pgd) == TASK_PGD,
+_Static_assert(offsetof(struct task_struct, mm) +
+			       offsetof(struct mm_struct, pgd) ==
+		       TASK_PGD,
 	       "struct task_struct pgd offset error");
 
 /**
@@ -188,6 +201,18 @@ noreturn void do_exit(int exit_code);
  * @param task 要释放的进程
  */
 void release_task(struct task_struct *task);
+
+static inline void kill(struct task_struct *task)
+{
+	if (task == current) {
+		LOG_WARNING("killing self\n");
+		do_exit(0);
+	}
+	task->state = TASK_DEAD;
+	if (task->wait_comp) {
+		complete(task->wait_comp);
+	}
+}
 
 #endif /* __ASSEMBLER__ */
 

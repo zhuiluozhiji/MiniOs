@@ -1,6 +1,10 @@
 arch/riscv/boot/Image
 vmlinux
 vmlinux.asm
-user/uapp.bin
-user/uapp.elf
-user/uapp.asm
+user/uapp.S
+*.bin
+*.elf
+*.asm
+*.map
+
+uapp.S

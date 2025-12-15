@@ -1,32 +1,41 @@
-T ?= PFH1
-CPPFLAGS += -I$(CURDIR)/include -DUSER_MAIN=$(T)
+CPPFLAGS += -I$(CURDIR)/include
 
-C_SRC := $(wildcard src/*.c) $(wildcard ../lib/*.c)
-ASM_SRC := $(wildcard src/*.S) $(wildcard ../lib/*.S)
-OBJ := $(C_SRC:.c=.o) $(ASM_SRC:.S=.o)
+LIB_SRC := $(wildcard ../lib/*.c) $(wildcard lib/*.c)
+LIB_OBJ := $(LIB_SRC:.c=.o)
+UAPP_SRC := $(wildcard src/*.c)
+UAPP_ELF := $(UAPP_SRC:.c=.elf)
+LIB_OBJ := $(LIB_SRC:.c=.o)
+UAPP_SRC := $(wildcard src/*.c)
+UAPP_ELF := $(UAPP_SRC:.c=.elf)
+UAPP_ASM := $(UAPP_SRC:.c=.asm)
+UAPP_map := $(UAPP_SRC:.c=.map)
+
+GEN_UAPP := $(CURDIR)/uapp.sh
 
 .PHONY: all clean
 
 all:
 	$(MAKE) -C ../lib all
+	$(MAKE) -C lib all
 	$(MAKE) -C src all
-	$(MAKE) uapp.o uapp.asm uapp.map
+	$(MAKE) uapp.o $(UAPP_ASM) $(UAPP_map)
 
-uapp.o: uapp.elf
-	$(GCC) $(CFLAGS) -c uapp.S
+uapp.S: $(GEN_UAPP) $(UAPP_ELF)
+	$(GEN_UAPP) $@ $(UAPP_ELF)
 
-uapp.elf: $(OBJ)
-	$(LD) -T uapp.lds -o $@ $(OBJ)
+uapp.o: uapp.S
+	$(GCC) $(CFLAGS) -c $<
 
-# uapp.bin: uapp.elf
-# 	$(OBJCOPY) $< -O binary $@
+%.elf: %.o $(LIB_OBJ)
+	$(LD) $(LDFLAGS) -T uapp.lds -o $@ $< $(LIB_OBJ)
 
-uapp.asm: uapp.elf
+%.asm: %.elf
 	$(OBJDUMP) -S $< > $@
 
-uapp.map: uapp.elf
+%.map: %.elf
 	$(NM) $< > $@
 
 clean:
 	$(MAKE) -C src clean
-	rm -f *.o *.d *.elf *.bin *.asm *.map
+	$(MAKE) -C lib clean
+	rm -f *.o *.d *.elf *.bin *.asm *.map uapp.S

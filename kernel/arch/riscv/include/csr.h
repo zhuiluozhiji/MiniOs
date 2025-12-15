@@ -5,6 +5,7 @@
 #define SSTATUS_SIE (1UL << 1)
 #define SSTATUS_SPIE (1UL << 5)
 #define SSTATUS_SPP (1UL << 8)
+#define SSTATUS_SUM (1UL << 18)
 #define SSTATUS_UXL_64 (2UL << 32)
 #define SIE_SSIE (1UL << 1)
 #define SIE_STIE (1UL << 5)
@@ -36,11 +37,24 @@
         _val;                                     \
     })
 
+<<<<<<< HEAD
 #define csr_write(csr, val)                       \
     ({                                            \
         uint64_t _tmp = (uint64_t)(val);          \
         asm volatile("csrw " #csr ", %0" :: "rK"(_tmp)); \
     })
+=======
+/**
+ * @brief 写入 CSR 寄存器
+ * @param csr CSR 寄存器名
+ * @param val 要写入的值
+ */
+#define csr_write(csr, val)                     \
+	({                                      \
+		uint64_t __v = (uint64_t)(val); \
+		asm volatile("" /* Lab1 Task3 */); \
+	})
+>>>>>>> upstream/lab5
 
 #define csr_set(csr, val)                         \
     ({                                            \

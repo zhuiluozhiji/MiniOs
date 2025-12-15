@@ -29,7 +29,9 @@
         "ms-python.python",
         "ms-python.vscode-pylance",
         "charliermarsh.ruff",
-        "iliazeus.vscode-ansi"
+        "iliazeus.vscode-ansi",
+        "timonwong.shellcheck",
+        "foxundermoon.shell-format"
       ]
     }
   }

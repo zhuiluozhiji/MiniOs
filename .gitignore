@@ -171,3 +171,5 @@ CMakeUserPresets.json
 # Clangd Index
 .cache/
 test/
+
+*.log

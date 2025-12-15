@@ -5,7 +5,9 @@
 #include <private_kdefs.h>
 #include <mm.h>
 #include <printk.h>
+#include <stdint.h>
 #include <string.h>
+#include <vma.h>
 #include <vm.h>
 #include <log.h>
 
@@ -54,6 +56,7 @@ static inline uint64_t flags_phdr_to_pte(Elf64_Word p_flags)
 //将静态的 ELF 文件内容转化为进程虚拟地址空间中可执行的内存映像。
 int load_elf_binary(void *file, struct task_struct *task)
 {
+    
     Elf64_Ehdr *eheader = (Elf64_Ehdr *)file;
 
     /* 1. 确保独立的页表 (Task 1) */
@@ -73,6 +76,12 @@ int load_elf_binary(void *file, struct task_struct *task)
         }
 /*
 seg->p_vaddr: 用户虚拟地址。该段在用户进程地址空间中的起始地址。
+	/* Lab4 Task3 */
+	/* Lab5 Task2 */
+	
+	// user stack
+	uint64_t user_stack_size = PGSIZE;
+	do_mmap(/* Lab5 Task2*/ NULL, 0, 0, 0, 0, 0, NULL);
 
 */
         // 计算页内偏移

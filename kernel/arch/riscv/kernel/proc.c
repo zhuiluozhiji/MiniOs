@@ -17,6 +17,7 @@
 #include <csr.h>
 #include <kthread.h>
 #include <vm.h>
+#include <vma.h>
 
 #ifndef __MAX
 #define __MAX(a, b)                 \
@@ -79,6 +80,12 @@ void task_init(void)
 	return;
 	/* Lab2 Task2e */
 
+<<<<<<< HEAD
+=======
+	/* Lab2 Task2 */
+	/* Lab4 Task1 */
+	/* Lab5 Task1 */
+>>>>>>> upstream/lab5
 }
 
 
@@ -97,6 +104,7 @@ void switch_to(struct task_struct *next)
 //为新进程分配独立资源。通过判断 old 是否为 NULL，决定是共享全局页表（内核线程）还是调用 copy_pgd() 进行用户空间的深拷贝（用户进程）。
 struct task_struct *copy_process(struct task_struct *old)
 {
+<<<<<<< HEAD
     // 1 申请 task_struct 空间
     struct task_struct *new_task = kmem_cache_alloc(task_cache);
     if (!new_task)
@@ -131,6 +139,11 @@ struct task_struct *copy_process(struct task_struct *old)
         kmem_cache_free(task_cache, new_task);
         return NULL;
     }
+=======
+	/* Lab2 Task3 */
+	/* Lab4 Task1 */
+	/* Lab5 Task1 */
+>>>>>>> upstream/lab5
 
     // 设置新进程的 PGD
     new_task->pgd = new_pgd;
@@ -165,11 +178,25 @@ struct task_struct *copy_process(struct task_struct *old)
 // 内核线程的退出
 noreturn void do_exit(int exit_code)
 {
+<<<<<<< HEAD
     /* Lab2 Task4 */
 	current->state = TASK_DEAD;
 	(void)exit_code; // 避免编译警告
 	schedule();
     __builtin_unreachable(); //   // 告诉编译器这之后的代码不会被执行（确保函数无返回）
+=======
+	LOG_DEBUG("Exit\n", current->pid);
+	if (current->wait_comp) {
+		complete(current->wait_comp);
+	}
+
+	/* Lab2 Task4 */
+
+	(void)exit_code;
+
+	PANIC("should not be here!\n");
+	__builtin_unreachable();
+>>>>>>> upstream/lab5
 }
 
 // 内核线程的销毁
@@ -182,6 +209,11 @@ void release_task(struct task_struct *task)
     // 从全局任务链表中移除该进程节点
     list_del(&task->list);
 	/* Lab2 Task4 */
+<<<<<<< HEAD
+=======
+	/* Lab4 Task1 */
+	/* Lab5 Task1 */
+>>>>>>> upstream/lab5
 
 	/* Lab4 Task1s */
     // [Task 1 修改点：释放 PGD]
@@ -211,6 +243,7 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
     if (!task)
         return NULL;
 
+<<<<<<< HEAD
     // 设置线程的初始上下文， 内核线程的“蹦床”函数，负责调用 fn(arg)。
     extern void __kthread(void); // 声明外部的 __kthread 启动函数
     /*
@@ -226,6 +259,13 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
     task->thread.sp = (uint64_t)task->stack + PGSIZE; // 栈顶,线程栈顶设置为分配的内核栈页的顶端（假设栈向下增长），使得线程有自己的独立内核栈空间。
     // 设置栈顶地址.内核栈是 1 页（4KB）：,栈顶设为最高地址，栈向下生长。
     return task;
+=======
+	/* Lab2 Task3 */
+
+	LOG_INFO("created [pid = %" PRIu64 ", fn = %p, arg = %p, task = %p]\n",
+		 new_task->pid, fn, arg, (void *)new_task);
+	return new_task;
+>>>>>>> upstream/lab5
 }
 
 
@@ -237,6 +277,7 @@ struct task_struct *user_mode_thread(void *file)
     //调用 load_elf_binary() 加载用户态程序到新进程的内存空间
 	load_elf_binary(file, tsk_new);
 
+<<<<<<< HEAD
 	tsk_new->thread.ra = (uint64_t)ret_from_trap;  
     //在调度器调用 __switch_to 时，执行 ret 指令后，程序流会直接跳转到 ret_from_trap 汇编代码，
     // 而不是像内核线程那样跳转到 __kthread。
@@ -246,3 +287,8 @@ struct task_struct *user_mode_thread(void *file)
     // ret_from_trap 汇编代码会以这个地址为起点，恢复所有通用寄存器和 CSR 的值。
 	return tsk_new;
 }
+=======
+	LOG_INFO("user process created [pid = %" PRIu64 "]\n", new_task->pid);
+	return new_task;
+}
+>>>>>>> upstream/lab5

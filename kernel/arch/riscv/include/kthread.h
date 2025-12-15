@@ -1,6 +1,7 @@
 #ifndef __KTHREAD_H__
 #define __KTHREAD_H__
 
+#include <completion.h>
 #include <stdnoreturn.h>
 #include <list.h>
 
@@ -11,6 +12,8 @@ struct kthread_create_info {
 	struct list_head list; /**< 链表节点 */
 	int (*threadfn)(void *); /**< 线程函数 */
 	void *data; /**< 线程函数参数 */
+	struct completion done; /**< 线程创建完成通知 */
+	struct task_struct *result; /**< 创建结果 */
 };
 
 /**
@@ -49,6 +52,6 @@ int kthreadd(void *unused);
  * @param data 线程函数参数
  * @return 新创建的线程
  */
-void kthread_create(int (*threadfn)(void *), void *data);
+struct task_struct *kthread_create(int (*threadfn)(void *), void *data);
 
 #endif

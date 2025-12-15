@@ -202,7 +202,14 @@ void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
 	/* Lab3 Task2 */
 }
 
+pgd_t *copy_pgd(pgd_t *old_pgd)
+{
+	/* Lab4 Task1 */
+	/* Lab5 Task4 */
+	pgd_t *new_pgd = (pgd_t *)alloc_page();
+	memset(new_pgd, 0, PGSIZE);
 
+	
 //copy_pgd 函数的目的是在创建新进程时，为其构建一个独立、安全的地址空间 (target_pgd)，同时确保与内核实现资源共享。
 pgd_t *copy_pgd(pgd_t *current_pgd)
 {

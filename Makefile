@@ -1,3 +1,5 @@
+export
+
 CONTAINER_NAME := zju-os-code
 
 # File Locations
