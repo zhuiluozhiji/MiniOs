@@ -202,42 +202,33 @@ void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
 	/* Lab3 Task2 */
 }
 
-pgd_t *copy_pgd(pgd_t *old_pgd)
-{
-	/* Lab4 Task1 */
-	/* Lab5 Task4 */
-	pgd_t *new_pgd = (pgd_t *)alloc_page();
-	memset(new_pgd, 0, PGSIZE);
 
-	
 //copy_pgd 函数的目的是在创建新进程时，为其构建一个独立、安全的地址空间 (target_pgd)，同时确保与内核实现资源共享。
 pgd_t *copy_pgd(pgd_t *current_pgd)
 {
-    /* Lab4 Task1: Deep copy page table */
+    /* Lab5 Task4: Copy-On-Write Implementation */
     // 1. 分配新的页目录基地址 (L2 Page Table)
     pgd_t *target_pgd = (pgd_t *)alloc_page();
     memset(target_pgd, 0, PGSIZE);
 
     // 2. 遍历 L2 页表项 (Top Level)
-    for (uint64_t idx2 = 0; idx2 < 512; idx2++) {// 当前进程 (current_pgd) 的所有 512 个 L2 页表项（PTE）。
+    for (uint64_t idx2 = 0; idx2 < 512; idx2++) {
         uint64_t pte_l2 = current_pgd[idx2];
 
         // 如果页表项无效，跳过
         if ((pte_l2 & PTE_V) == 0)
             continue;
 
-// 3 4 判断：通过检查索引 idx2 是否落在预定的内核直映区范围 (VM_DIRECT_START 到 VM_DIRECT_END)。
-
         // 3. 内核空间地址检查：直接共享 (Shallow Copy)
         // 判断索引是否在内核直映区范围内
         if (idx2 >= VA2VPN2(VM_DIRECT_START) && idx2 <= VA2VPN2(VM_DIRECT_END)) {
-            target_pgd[idx2] = pte_l2;// target_pgd 中的这个 PTE 指向父进程的 L1/L0 内核页表结构，实现了 内核地址空间的物理页表共享，
+            target_pgd[idx2] = pte_l2;
             continue;
         }
 
-        // 4. 用户空间：深拷贝 L1 页表 (递归深拷贝流程，确保数据和页表结构都是全新的)
+        // 4. 用户空间：创建各级页表结构，但共享物理数据页
         // 获取源 L1 页表的虚拟地址
-        uint64_t *src_l1_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l2));//PA2VA 转换为内核可访问的虚拟地址 (src_l1_tbl)
+        uint64_t *src_l1_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l2));
         // 分配新的 L1 页表物理页
         uint64_t *dst_l1_tbl = (uint64_t *)alloc_page();
         memset(dst_l1_tbl, 0, PGSIZE);
@@ -250,7 +241,6 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
             if (!(pte_l1 & PTE_V))
                 continue;
 
-            // 5. 深拷贝 L0 页表
             // 获取源 L0 页表的虚拟地址
             uint64_t *src_l0_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l1));
             // 分配新的 L0 页表
@@ -264,16 +254,26 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
                 if ((pte_l0 & PTE_V) == 0)
                     continue;
 
-                // 6. 深拷贝物理数据页 (Data Page)
-                void *src_data_page = (void *)PA2VA(PTE2PA(pte_l0));
-                void *dst_data_page = alloc_page();
+                /* --- Lab5 Task4: COW 核心逻辑 --- */
                 
-                // 复制实际内存数据
-                memcpy(dst_data_page, src_data_page, PGSIZE);
+                // 1. 如果该页原本是可写的，则将其标记为只读
+                if (pte_l0 & PTE_W) {
+                    // 清除 PTE_W 标志
+                    pte_l0 &= ~PTE_W;
+                    
+                    // 关键：修改父进程的页表项为只读
+                    src_l0_tbl[idx0] = pte_l0;
+                }
 
-                // 构造新的 L0 PTE，保留原有的权限标志: (链接 L0：构造新的 L0 PTE，使其指向新分配的数据页，并保留原有的读/写/执行/用户权限位。
-                uint64_t flags = pte_l0 & 0x3FF; // 提取低 10 位权限
-                dst_l0_tbl[idx0] = PTE_PA2PPN(VA2PA(dst_data_page)) | flags;
+                // 2. 获取物理页的虚拟地址
+                void *page_kva = (void *)PA2VA(PTE2PA(pte_l0));
+
+                // 3. 增加物理页的引用计数
+                get_page(page_kva);
+
+                // 4. 将 PTE (可能已去除写权限) 填入子进程页表
+                // 此时父子进程指向同一个物理页，且都（可能）被设为了只读
+                dst_l0_tbl[idx0] = pte_l0;
             }
 
             // 将新的 L0 页表链接到 L1 页表项
@@ -283,6 +283,11 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
         // 将新的 L1 页表链接到 L2 (根) 页表项
         target_pgd[idx2] = PTE_PA2PPN(VA2PA(dst_l1_tbl)) | PTE_V;
     }
+
+    // 5. 刷新 TLB
+    // 因为我们修改了当前运行进程（父进程）的页表权限（移除了写权限），
+    // 必须刷新 TLB 以确保 CPU 不会使用旧的、可写的缓存条目。
+    asm volatile("sfence.vma");
 
     return target_pgd;
 }

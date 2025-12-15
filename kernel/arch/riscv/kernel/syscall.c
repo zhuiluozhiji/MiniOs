@@ -16,132 +16,233 @@
 
 #define PTE_GET_PA(pte) (((uint64_t)(pte) >> 10) << 12)
 
+// static uint64_t UVA2PA(const void *va)
+// {
+// 	/* Lab4 Task5 */
+// 	return 0;
+// }
+
+
+
+
+
+// //把用户态的虚拟地址转换为物理地址。
+// static uint64_t UVA2PA(const void *va)
+// {
+//     /* Lab4 Task5 */
+//     const uint64_t u_vaddr = (uint64_t)va;          // 将传入的用户虚拟地址转换为64位整数
+//     const pgd_t *root_pgtbl = current->pgd;         // 获取当前进程的页目录（根页表）
+
+//     // L2 Page Table Lookup (二级页表查找)
+//     // 根据虚拟地址的 VPN[2]（最高级别页表索引）从根页表中取出对应的页表项
+//     const uint64_t l2_pte = root_pgtbl[VA2VPN2(u_vaddr)];
+//     if (!(l2_pte & PTE_V)) {                         // 检查该页表项是否有效（PTE_V位）
+//         LOG_ERR("PTE2 is invalid !\n");
+//         return 0;                                    // 无效则返回0表示失败
+//     }
+
+//     // L1 Page Table Lookup (一级页表查找)
+//     // 根据 L2 页表项中的物理页框地址，将其转换为虚拟地址后访问 L1 页表
+//     const uint64_t *l1_pgtbl = (uint64_t *)PA2VA(PTE2PA(l2_pte));
+//     // 取出 L1 页表中虚拟地址对应的页表项
+//     const uint64_t l1_pte = l1_pgtbl[VA2VPN1(u_vaddr)];
+//     if (!(l1_pte & PTE_V)) {                         // 检查有效性
+//         LOG_ERR("PTE1 is invalid !\n");
+//         return 0;
+//     }
+
+//     // L0 Page Table Lookup (零级页表查找)
+//     // 同理，解析 L1 页表项指向的物理页框，转换为虚拟地址访问 L0 页表
+//     const uint64_t *l0_pgtbl = (uint64_t *)PA2VA(PTE2PA(l1_pte));
+//     // 取出 L0 页表对应的页表项
+//     const uint64_t l0_pte = l0_pgtbl[VA2VPN0(u_vaddr)];
+
+//     if (!(l0_pte & PTE_V)) {                         // 再次检查页表项有效性
+//         LOG_ERR("PTE0 is invalid !\n");
+//         return 0;
+//     }
+
+//     // 计算最终物理地址
+//     // 取出 L0 页表项中的物理页框基地址
+//     const uint64_t phys_addr_base = PTE2PA(l0_pte);
+//     // 返回物理地址 = 物理页框基地址 + 虚拟地址页内偏移(低十二位)
+//     return phys_addr_base | (u_vaddr & (PGSIZE - 1));
+// }
 void ret_from_trap(void);
 
 size_t copy_from_user(void *dst, const void *src, size_t len)
 {
-    if(!user_address(src))
-        PANIC("%p is not user address\n", src);
-    csr_set(sstatus, SSTATUS_SUM);
-    // src 指向的用户态内存可能未映射，可能触发缺页异常
-    memcpy(dst, src, len);
-    csr_clear(sstatus, SSTATUS_SUM);
-    return len;
+	if(!user_address(src))
+		PANIC("%p is not user address\n", src);
+	csr_set(sstatus, SSTATUS_SUM);
+	// src 指向的用户态内存可能未映射，可能触发缺页异常，未正确实现时这里也会炸
+	memcpy(dst, src, len);
+	csr_clear(sstatus, SSTATUS_SUM);
+	return len;
 }
+
+
+
 
 long sys_ni_syscall(const struct pt_regs *regs)
 {
-    (void)regs;
-    PANIC("syscall: unsupported syscall\n");
+	(void)regs;
+	PANIC("syscall: unsupported syscall\n");
 }
 
 long sys_write(const struct pt_regs *regs)
 {
-    unsigned fd = regs->a0;
-    const char *buf = (const char *)regs->a1;
-    size_t count = regs->a2;
-    if (fd != 1) {
-        PANIC("sys_write: unsupported file descriptor: %u\n", fd);
-    }
+	unsigned fd = regs->a0;
+	const char *buf = (const char *)regs->a1;
+	size_t count = regs->a2;
+	if (fd != 1) {
+		PANIC("sys_write: unsupported file descriptor: %u\n", fd);
+	}
 
-    char *kbuf = alloc_page();
-    if (!kbuf) return -1; // Allocation check
+	char *kbuf = alloc_page();
+	size_t remain = count;
+	const char *uptr = buf;
 
-    size_t remain = count;
-    const char *uptr = buf;
+	while (remain > 0) {
+		size_t chunk_size = (remain > PGSIZE) ? PGSIZE : remain;
+		size_t copied = copy_from_user(kbuf, uptr, chunk_size);
+		if (copied != chunk_size) {
+			break;
+		}
 
-    while (remain > 0) {
-        size_t chunk_size = (remain > PGSIZE) ? PGSIZE : remain;
-        // copy_from_user 会处理跨页和缺页异常
-        size_t copied = copy_from_user(kbuf, uptr, chunk_size);
-        if (copied != chunk_size) {
-            break;
-        }
+		sbi_debug_console_write(chunk_size, VA2PA((uint64_t)kbuf), 0);
 
-        // Lab5 中不再使用 UVA2PA，而是先拷贝到内核页 kbuf，再用 kbuf 的物理地址调用 SBI
-        sbi_debug_console_write(chunk_size, VA2PA((uint64_t)kbuf), 0);
+		remain -= chunk_size;
+		uptr += chunk_size;
+	}
 
-        remain -= chunk_size;
-        uptr += chunk_size;
-    }
+	put_page(kbuf);
 
-    put_page(kbuf);
-
-    return count - remain;
+	return count - remain;
 }
 
 noreturn long sys_exit(const struct pt_regs *regs)
 {
-    int status = (int)regs->a0;
-    do_exit(status);
-    PANIC("should not be here!\n");
-    __builtin_unreachable();
+	int status = (int)regs->a0;
+	do_exit(status);
+	PANIC("should not be here!\n");
+	__builtin_unreachable();
 }
+
+/* [关键修复] sys_write: 必须循环处理，防止跨页导致物理地址不连续 */
+// long sys_write(const struct pt_regs *regs)
+// {
+//     unsigned fd = regs->a0;
+//     const char *buf = (const char *)regs->a1;
+//     size_t count = regs->a2;
+
+//     if (fd != 1) {
+//         LOG_ERR("sys_write: unsupported file descriptor: %u\n", fd);
+//         return -1;
+//     }
+    
+//     if (count == 0 || buf == NULL) return 0;
+
+//     size_t sent = 0;
+//     while (sent < count) {
+//         // 1. 获取当前游标位置的虚拟地址
+//         const char *current_va = buf + sent;
+        
+//         // 2. 转换为物理地址
+//         uint64_t pa = UVA2PA(current_va);
+//         if (pa == 0) return -1; // 地址非法
+
+//         // 3. 计算当前页剩余空间
+//         // 物理地址在页内的偏移 = 虚拟地址在页内的偏移
+//         uint64_t page_offset = (uint64_t)current_va & (PGSIZE - 1);
+//         size_t left_in_page = PGSIZE - page_offset;
+
+//         // 4. 决定本次发送多少字节 (不能跨越页边界)
+//         size_t to_send = count - sent;
+//         if (to_send > left_in_page) {
+//             to_send = left_in_page;
+//         }
+
+//         // 5. 调用 SBI
+//         sbi_debug_console_write(to_send, pa, 0);
+
+//         // 6. 更新游标
+//         sent += to_send;
+//     }
+
+//     return sent;
+// }
+
+
+
+
+
 
 long sys_getpid(const struct pt_regs *regs)
 {
-    (void)regs;
-    return current->pid;
+	(void)regs;
+	return current->pid;
 }
 
-/* Task 3: 实现 Fork 机制 */
 long sys_clone(const struct pt_regs *regs)
 {
-    // 1. 创建新进程 (深拷贝 task_struct, stack, pgd, vma 等)
+    /* 1. 创建新进程 (深拷贝 task_struct, 页表, VMA 等) */
     struct task_struct *new_task = copy_process(current);
     if (!new_task) {
         LOG_ERR("sys_clone: copy_process failed\n");
         return -1;
     }
 
-    // 2. 获取子进程内核栈顶的 pt_regs 指针
-    // task_pt_regs 宏定义在 proc.h 中
+    /* 2. 设置子进程的 Trap 上下文 (pt_regs) */
+    // 获取子进程内核栈顶的 pt_regs 结构体指针
     struct pt_regs *child_regs = task_pt_regs(new_task);
+    
+    // 将父进程当前的 Trap 上下文完整拷贝给子进程
+    // 这样子进程就拥有了和父进程一样的用户态寄存器状态 (包括用户栈 sp)
+    *child_regs = *regs;
 
-    // 3. 设置子进程的返回值 (a0 = 0)
+    // [关键] 设置子进程的系统调用返回值为 0
     child_regs->a0 = 0;
 
-    // 4. 设置子进程的 sepc
-    // 父进程的 sepc 指向 ecall 指令。
-    // 子进程返回用户态后，应该执行 ecall 的下一条指令，否则会死循环调用 sys_clone。
+    // [关键] 设置子进程的 PC (sepc)
+    // 父进程的 regs->sepc 指向 ecall 指令。
+    // 子进程返回后不应再次执行 ecall，而是执行下一条指令，所以要 +4
     child_regs->sepc = regs->sepc + 4;
 
-    // 5. 设置子进程的线程上下文 (用于调度器切换)
-    // 当调度器切换到子进程时，跳转到 ret_from_trap
+    /* 3. 设置子进程的调度上下文 (thread_struct) */
+    // 当子进程被 __switch_to 调度时：
+    // 1. 跳转地址 (ra) 设为 ret_from_trap，以便从内核态返回用户态
     new_task->thread.ra = (uint64_t)ret_from_trap;
-    // 栈指针指向子进程的 pt_regs，ret_from_trap 会从中恢复上下文
+    
+    // 2. 内核栈指针 (sp) 设为 child_regs 的地址
+    // 因为 ret_from_trap 汇编逻辑期望 sp 指向当前栈顶的 pt_regs 数据
     new_task->thread.sp = (uint64_t)child_regs;
 
     LOG_INFO("fork new process [pid = %" PRIu64 "]\n", new_task->pid);
 
-    // 6. 父进程返回子进程的 PID
+    // 父进程返回子进程的 PID
     return new_task->pid;
 }
 
 long sys_clock_gettime(const struct pt_regs *regs)
 {
-    (void)regs;
-    return current->se.sum_exec_runtime;
+	(void)regs;
+	return current->se.sum_exec_runtime;
 }
 
 void syscall_handler(struct pt_regs *regs, uint64_t syscall_num)
 {
-    LOG_DEBUG("syscall num: %" PRIu64 "\n", syscall_num);
-    syscall_t fn;
-    
-    if (syscall_num < NR_syscalls)
-        fn = sys_call_table[syscall_num];
-    else
-        fn = sys_ni_syscall;
-
-    regs->a0 = fn(regs);
+	LOG_DEBUG("syscall num: %" PRIu64 "\n", syscall_num);
+	syscall_t fn;
+	fn = sys_call_table[syscall_num];
+	regs->a0 = fn(regs);
 }
 
 syscall_t const sys_call_table[NR_syscalls] = {
-    [0 ... NR_syscalls - 1] = sys_ni_syscall,
-    [__NR_write] = sys_write,
-    [__NR_exit] = sys_exit,
-    [__NR_getpid] = sys_getpid,
-    [__NR_clone] = sys_clone,
-    [__NR_clock_gettime] = sys_clock_gettime,
+	[0 ... NR_syscalls - 1] = sys_ni_syscall,
+	[__NR_write] = sys_write,
+	[__NR_exit] = sys_exit,
+	[__NR_getpid] = sys_getpid,
+	[__NR_clone] = sys_clone,
+	[__NR_clock_gettime] = sys_clock_gettime,
 };

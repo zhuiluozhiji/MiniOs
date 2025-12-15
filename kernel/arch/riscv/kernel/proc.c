@@ -21,11 +21,11 @@
 
 #ifndef __MAX
 #define __MAX(a, b)                 \
-    ({                          \
-        typeof(a) _a = (a); \
-        typeof(b) _b = (b); \
-        _a > _b ? _a : _b;  \
-    })
+	({                          \
+		typeof(a) _a = (a); \
+		typeof(b) _b = (b); \
+		_a > _b ? _a : _b;  \
+	})
 #endif
 
 // 外部符号
@@ -39,46 +39,64 @@ static struct kmem_cache *task_cache;
 
 static unsigned pm_nr_tasks = 1;
 
-extern pgd_t swapper_pg_dir[]; 
-extern pgd_t *copy_pgd(pgd_t *old_pgd);
-extern void free_pgd(pgd_t *pgtbl);
-// Lab5: 引入 VMA 相关函数声明
-extern void copy_vma(struct mm_struct *to, struct mm_struct *from);
-extern void free_vma(struct mm_struct *mm);
-extern int load_elf_binary(void *file, struct task_struct *task);
-
 int create_pid(void)
 {
-    return pm_nr_tasks++;
+	return pm_nr_tasks++;
 }
 
-// 实现初始化第一个内核进程（init 进程）的功能
+
+
 void task_init(void)
 {
-    task_cache =
-        kmem_cache_create("task_struct", sizeof(struct task_struct));
+	task_cache =
+		kmem_cache_create("task_struct", sizeof(struct task_struct));
 
-    /* Lab2 Task2s */
     struct task_struct *init_task = kmem_cache_alloc(task_cache);
-    memset(init_task, 0, sizeof(struct task_struct));
 
-    init_task->stack = alloc_page();
+
+    void *stack = alloc_page();
+    memset(stack, 0, PGSIZE);  // 清零栈页
+
+    init_task->pid = 0;
     init_task->state = TASK_RUNNING;
+    init_task->stack = stack; // 不使用 _sbss
+    memset(&init_task->se, 0, sizeof(struct sched_entity));
+    init_task->wait_comp = NULL;
 
-    /* Lab5 Task1: 初始化 mm_struct */
-    // 1. 初始化 VMA 链表头
-    INIT_LIST_HEAD(&init_task->mm.mmap);
-    // 2. 设置 PGD (从 task->pgd 移到了 task->mm.pgd)
-    init_task->mm.pgd = (pgd_t *)swapper_pg_dir;
+    memset(&init_task->thread, 0, sizeof(struct thread_struct));
+    /* 让 thread.sp 指向 pt_regs 基址（stack + PGSIZE - PT_SIZE_ON_STACK）,
+       这样在切换到该进程时，entry.S 中的恢复代码能按偏移正确读取 sepc 等字段 */
+    init_task->thread.sp = (uint64_t)stack + PGSIZE - PT_SIZE_ON_STACK;
+    init_task->kernel_sp = (void *)((uint64_t)stack + PGSIZE);
+    init_task->thread.ra = 0;
+    memset(init_task->thread.s, 0, sizeof(init_task->thread.s));
 
-    /* Lab4 Task 2: 初始化栈指针 */
-    init_task->kernel_sp = (uint64_t)init_task->stack + PGSIZE;
-    init_task->user_sp = 0;
+    INIT_LIST_HEAD(&task_list);            // 全局任务链表
+    INIT_LIST_HEAD(&init_task->list);      // init_task 链表节点
+    list_add_tail(&init_task->list, &task_list);
 
     current = init_task;
-    list_add(&init_task->list, &task_list);
 
-    return;
+    /* Lab4 Task1 */
+    /* 设置 init 进程使用内核全局页表（swapper_pg_dir） */
+    init_task->mm.pgd = (pgd_t *)swapper_pg_dir;
+    INIT_LIST_HEAD(&init_task->mm.mmap);
+
+    /* 初始化进程的 Trap 上下文（pt_regs）区域，确保 user_sp/kernel_sp 被清零 */
+
+        extern void start_kernel(void);
+        struct pt_regs *regs = task_pt_regs(init_task);
+        memset(regs, 0, sizeof(*regs));
+        /* 内核初始进程没有用户栈，user-sp 保持 0；kernel_sp 由 thread.sp 提供 */
+        /* 为了确保若 init_task 被调度其 sepc 为合法地址，设置为 start_kernel */
+        regs->sp = init_task->thread.sp;
+        regs->sepc = (uint64_t)start_kernel;
+        regs->sstatus = SSTATUS_SPP | SSTATUS_SPIE;
+
+
+    printk("Init process created [PID = %ld, stack=%p]\n", init_task->pid, stack);
+
+	
 }
 
 void switch_to(struct task_struct *next)
@@ -87,138 +105,181 @@ void switch_to(struct task_struct *next)
 
     LOG_DEBUG("Switch to [PID = %" PRIu64 "]\n", next->pid);
     __switch_to(prev, next);
-    LOG_DEBUG("Switch done\n");
-}
 
+    /* 更新 current */
+    /* current = next; */
+}
 struct task_struct *copy_process(struct task_struct *old)
 {
+	/* Lab2 Task3 */
     struct task_struct *new_task = kmem_cache_alloc(task_cache);
-    if (!new_task) return NULL;
-
-    // 复制当前进程的数据结构
-    if (old == NULL) {
-        memset(new_task, 0, sizeof(struct task_struct));
-    } else {
+    if (!new_task) {
+            LOG_ERR("kmem_cache_alloc FAILED\n");
+            return NULL;
+    }
+    if (old != NULL) {
         memcpy(new_task, old, sizeof(struct task_struct));
-    }
-
-    // 分配新的内核栈
-    new_task->stack = alloc_page();
-    if (!new_task->stack) {
-        kmem_cache_free(task_cache, new_task);
-        return NULL;
-    }
-
-    new_task->pid = create_pid();
-
-    new_task->state = TASK_RUNNING;
-    new_task->se.runtime = TIME_SLICE;
-    new_task->thread.ra = 0;
-    new_task->thread.sp = 0;
-
-    /* Lab5 Task 1: 初始化新进程的 mm_struct */
-    INIT_LIST_HEAD(&new_task->mm.mmap); // 初始化新进程的 VMA 链表
-
-    if (old == NULL) {
-        // 内核线程：共享内核页表，没有 VMA
-        new_task->mm.pgd = (pgd_t *)swapper_pg_dir;
-        new_task->user_sp = 0;
     } else {
-        // 用户进程/子进程
-        new_task->user_sp = old->user_sp;
-
-        // 页表拷贝逻辑 (修改为访问 mm.pgd)
-        if (old->mm.pgd == (pgd_t *)swapper_pg_dir) {
-            new_task->mm.pgd = old->mm.pgd;
-        } else {
-            new_task->mm.pgd = copy_pgd(old->mm.pgd);
-            if (!new_task->mm.pgd) {
-                free_pages(new_task->stack);
-                kmem_cache_free(task_cache, new_task);
-                return NULL;
-            }
-        }
-
-        // VMA 拷贝 (Lab5 新增)
-        // 复制父进程的 VMA 信息到新进程
-        copy_vma(&new_task->mm, &old->mm);
+        memset(new_task, 0, sizeof(struct task_struct)); // 初始化所有字段
     }
+    new_task->wait_comp = NULL;
 
-    // 初始化 kernel_sp
-    new_task->kernel_sp = (uint64_t)new_task->stack + PGSIZE;
+    INIT_LIST_HEAD(&new_task->list);
+    INIT_LIST_HEAD(&new_task->mm.mmap);
 
-    list_add_tail(&new_task->list, &task_list);
 
-    LOG_DEBUG("new task added: [PID = %" PRIu64 "]\n", new_task->pid);
+    int pid = create_pid();  // 为新进程创建一个 PID
+    if (pid < 0) 
+        goto free_task;
+
+
+    /* 分配并初始化内核栈（kernel_sp）和 Trap 上下文区 */
+    void *stk = alloc_page();
+    if (!stk)
+        goto free_task;
+    memset(stk, 0, PGSIZE);
+    new_task->stack = stk;
+    /* 同上：thread.sp 指向 pt_regs 基址 */
+    new_task->thread.sp = (uint64_t)stk + PGSIZE - PT_SIZE_ON_STACK;
+    new_task->kernel_sp = (void *)((uint64_t)stk + PGSIZE);
+    new_task->thread.ra = (uint64_t)ret_from_trap;
+
+    new_task->pid = pid;
+    new_task->state = TASK_RUNNING;
+    new_task->se.sum_exec_runtime = 0;
+    new_task->se.runtime = TIME_SLICE; // 设置新进程的时间片、执行时间和状态
+
+
+    /* Lab4 Task1 */
+    /* 复制或共享页表：
+     * - 如果 old 有自己的 pgd（非内核全局页表），做深拷贝；
+     * - 否则直接指向内核全局页表 swapper_pg_dir。
+     */
+    if (old && old->mm.pgd && old->mm.pgd != (pgd_t *)swapper_pg_dir) {
+        new_task->mm.pgd = copy_pgd(old->mm.pgd);
+        if (!new_task->mm.pgd)
+            goto free_stack;
+        copy_vma(&new_task->mm, &old->mm);
+    } else {
+        new_task->mm.pgd = (pgd_t *)swapper_pg_dir;
+    }
+    /* 复制 Trap 上下文（包括 user_sp/kernel_sp），若 old 为 NULL 则清零 */
+    {
+        struct pt_regs *nregs = task_pt_regs(new_task);
+        if (old) {
+            struct pt_regs *oregs = task_pt_regs(old);
+            memcpy(nregs, oregs, sizeof(*nregs));
+        } else {
+            memset(nregs, 0, sizeof(*nregs));
+        }
+        /* 保证内核栈指针同步到上下文（若需要）*/
+        /* 内核实际使用的 kernel_sp 存在 thread.sp，pt_regs 中的字段已复制/初始化 */
+    }
+    list_add_tail(&new_task->list, &task_list); // 将新进程添加到任务列表中
+
     return new_task;
+
+free_stack:
+    free_pages(stk);
+free_task:
+    kmem_cache_free(task_cache, new_task);
+    return NULL;
+	
 }
 
 noreturn void do_exit(int exit_code)
 {
+	LOG_DEBUG("Exit\n", current->pid);
+	if (current->wait_comp) {
+		complete(current->wait_comp);
+	}
+
+	/* Lab2 Task4 */
+
+    LOG_DEBUG("Exit\n", current->pid);
     current->state = TASK_DEAD;
     (void)exit_code;
+    LOG_DEBUG("Exit Done\n", current->pid);
+
+    // 释放当前进程占用的资源 (例如，内存，文件等)  目前先不释放，在release_task中释放
+
+    // 调度其他进程执行
     schedule();
-    __builtin_unreachable();
-    
-    // 注意：Lab5 文档提到的 Completion 机制可能需要在 struct task_struct 定义和这里体现
-    // 但此处仅展示 Task1 相关修改
-    /*
-    if (current->wait_comp) {
-        complete(current->wait_comp);
-    }
-    */
-    
-    PANIC("should not be here!\n");
-    __builtin_unreachable();
+
+	PANIC("should not be here!\n");
+	__builtin_unreachable();
 }
 
 void release_task(struct task_struct *task)
 {
-    int pid = task->pid;
-    LOG_DEBUG("Release [PID = %" PRIu64 "]\n", pid);
+	int pid = task->pid;
+	LOG_DEBUG("Release [PID = %" PRIu64 "]\n", pid);
 
+	/* Lab2 Task4 */
     list_del(&task->list);
-
-    /* Lab5 Task1: 释放资源 */
-    
-    // 1. 释放 VMA 链表
+    if (task->stack) {
+            free_pages(task->stack);
+            task->stack = NULL;
+    }
     free_vma(&task->mm);
-
-    // 2. 释放页表 (修改为访问 mm.pgd)
+    /* 释放用户进程的页表：如果不是指向内核全局页表则释放 */
     if (task->mm.pgd && task->mm.pgd != (pgd_t *)swapper_pg_dir) {
         free_pgd(task->mm.pgd);
         task->mm.pgd = NULL;
     }
-
-    free_pages(task->stack);
     kmem_cache_free(task_cache, task);
+	/* Lab4 Task1 */
+	/* Lab5 Task1 */
 
-    LOG_DEBUG("Release [PID = %" PRIu64 "] Done\n", pid);
+	LOG_DEBUG("Release [PID = %" PRIu64 "] Done\n", pid);
 }
 
 struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
 {
-    struct task_struct *task = copy_process(NULL);
-    if (!task) return NULL;
+	struct task_struct *new_task = copy_process(current);
 
-    extern void __kthread(void);
-    task->thread.ra = (uint64_t)__kthread;
-    task->thread.s[0] = (uint64_t)fn;
-    task->thread.s[1] = (uint64_t)arg;
-    task->thread.sp = (uint64_t)task->stack + PGSIZE;
-    
-    return task;
+	/* Lab2 Task3 */
+    if (!new_task) {
+            return NULL;
+    }
+
+    LOG_INFO("created [pid = %" PRIu64 ", fn = %p, arg = %p, task = %p]\n",
+         new_task->pid, fn, arg, (void *)new_task);
+    new_task->thread.s[0] = (uint64_t)fn;
+    new_task->thread.s[1] = (uint64_t)arg;
+    new_task->thread.ra = (uint64_t)__kthread;
+	return new_task;
 }
 
 struct task_struct *user_mode_thread(void *file)
 {
-    struct task_struct *tsk_new = copy_process(current);
-    if (!tsk_new) return NULL;
+	/* Lab4 Task4 */
+	struct task_struct *new_task = copy_process(current);
+	if (!new_task)
+		return NULL;
 
-    load_elf_binary(file, tsk_new);
+    if (new_task->mm.pgd == (pgd_t *)swapper_pg_dir) {
+        pgd_t *user_pgd = copy_pgd((pgd_t *)swapper_pg_dir);
+        if (!user_pgd) {
+            release_task(new_task);
+            return NULL;
+        }
+        new_task->mm.pgd = user_pgd;
+        INIT_LIST_HEAD(&new_task->mm.mmap);
+    }
 
-    tsk_new->thread.ra = (uint64_t)ret_from_trap; 
-    tsk_new->thread.sp = (uint64_t)task_pt_regs(tsk_new);
-    
-    return tsk_new;
+	/* 加载 ELF 二进制文件到新进程的地址空间，并设置 Trap 上下文 */
+	if (load_elf_binary(file, new_task) != 0) {
+		release_task(new_task);
+		return NULL;
+	}
+
+	/* 
+	 * copy_process() 已将 thread.ra 设置为 ret_from_trap，
+	 * thread.sp 设置为指向 pt_regs。
+	 * load_elf_binary() -> start_thread() 已初始化 pt_regs。
+	 */
+
+	LOG_INFO("user process created [pid = %" PRIu64 "]\n", new_task->pid);
+	return new_task;
 }

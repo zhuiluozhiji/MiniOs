@@ -43,7 +43,6 @@ noreturn void start_kernel(void)
 	printk("SBI machine imp id: %lu\n", sbi_get_mimpid().value);
 
 	/* Lab1 Task3 */
-<<<<<<< HEAD
 	// 打印 S 模式状态寄存器、使能寄存器和挂起寄存器
 	printk("sstatus: 0x%lx\n", csr_read(0x100));//0x100
 	printk("sie: 0x%lx\n", csr_read(0x104));//0x104
@@ -60,14 +59,6 @@ noreturn void start_kernel(void)
 
 
 	/* Lab1 Task3 */
-=======
-	printk(LAB1 "sstatus: %#08lx\n", csr_read(sstatus));
-	printk(LAB1 "sie: %#08lx\n", csr_read(sie));
-	printk(LAB1 "sip: %#08lx\n", csr_read(sip));
-	csr_write(sie, SIE_SSIE);
-	csr_set(sstatus, SSTATUS_SIE);
-	csr_set(sip, SIP_SSIP);
->>>>>>> upstream/lab5
 
 	uint64_t num_loops = 10000;
 	uint64_t time_start = clock();
