@@ -5,11 +5,22 @@
     .section .text.entry
     .align 2
     .globl _traps
-_traps:
+
+
+/*
+| 进程状态       | sscratch 存储的值               | 意义                                                                 |
+|----------------|---------------------------------|----------------------------------------------------------------------|
+| 用户态（U-Mode） | 当前进程的 PCB（task_struct）地址 | 用于快速指向内核上下文。值非零。                                     |
+| 内核态（S-Mode） | 通常为 0                        | 此时 tp 寄存器已经指向 PCB，sscratch 闲置并被清零，用于辅助判断 Trap 来源。 |
+
+*/
+
+
+_traps://_traps 入口逻辑：原子地确定 Trap 来源，并切换到安全的内核栈。
     /* 1. 交换 sscratch 和 tp */
     /* 如果来自用户态: sscratch=PCB, tp=UserTP -> 交换后 tp=PCB, sscratch=UserTP */
     /* 如果来自内核态: sscratch=0,   tp=PCB    -> 交换后 tp=0,   sscratch=PCB */
-    csrrw tp, sscratch, tp
+    csrrw tp, sscratch, tp 
 
     /* 2. 判断来源：如果 tp != 0 (x0)，说明来自用户态 */
     bne tp, x0, user_in_trap
@@ -21,13 +32,12 @@ _traps:
     j stack_complete
 
 user_in_trap:
-    /* --- 来自用户态 --- */
-    /* 保存 User SP 到 PCB (TASK_USER_SP 在 proc.h 中定义 = 160) */
-    sd sp, TASK_USER_SP(tp)
-    /* 从 PCB 加载 Kernel SP (TASK_KERNEL_SP 在 proc.h 中定义 = 152) */
-    ld sp, TASK_KERNEL_SP(tp)
+    /* --- 确定好：来自用户态 --- */
+    sd sp, TASK_USER_SP(tp)// 保存用户栈指针到 PCB
 
-stack_complete:
+    ld sp, TASK_KERNEL_SP(tp)// 加载内核栈指针到 sp (完成切换)
+
+stack_complete://CPU 已经在内核栈上。
     /* 3. 在内核栈上分配空间 (35 * 8 = 280 字节) */
     addi sp, sp, -280
 
@@ -76,22 +86,36 @@ stack_complete:
     csrr t0, scause
     sd t0, 272(sp)  /* PT_SCAUSE */
 
-    /* 6. 特殊处理 SP 和 TP 的保存 */
+/* 6. 特殊处理 SP 和 TP 的保存 */
     /* 读取刚才保存的 sstatus */
     ld t0, 256(sp)
-    andi t0, t0, SSTATUS_SPP
+    andi t0, t0, SSTATUS_SPP  // 提取 SPP 位 (0: 用户态, 1: 内核态) 存的是上一次的
     /* 如果 SPP != 0 (Supervisor)，跳转到内核态保存逻辑 */
     bnez t0, kernel_sp_save
+
+/*
+
+
+| 区域         | user_sp_save（来自用户态）| kernel_sp_save（来自内核态）|
+|--------------|---------------------------|-----------------------------|
+| 栈指针（SP） | 原始值被保存在 PCB 中。| 原始值在当前栈上。|
+| 线程指针（TP）| 原始值被保存在 sscratch 中。 | 原始值在 tp 寄存器中。|
+
+
+*/
+
 
 user_sp_save:
     /* Case: User Mode -> Kernel Mode */
     /* 原始 SP: 存在 PCB 的 TASK_USER_SP 中 */
     ld t0, TASK_USER_SP(tp)
     sd t0, 8(sp)    /* x2 (sp) 在 pt_regs 中的偏移是 8 */
+    // 将用户栈指针保存到 pt_regs 的 sp 字段 (偏移 8)
     
     /* 原始 TP: 存在 sscratch 中 (因为开头交换过) */
     csrr t0, sscratch
     sd t0, 24(sp)   /* x4 (tp) 在 pt_regs 中的偏移是 24 */
+    // 将用户 TP (从 sscratch 读取) 保存到 pt_regs 的 tp 字段 (偏移 24)
     
     j end_sp_save
 
@@ -106,6 +130,8 @@ kernel_sp_save:
 
 end_sp_save:
     /* 7. 调用 C 语言 Trap 处理函数 */
+    // 这是从汇编进入 C 语言处理的统一入口。它将内核栈上构造好的、包含完整现场信息的 struct pt_regs 的指针，
+    // 通过 RISC-V 函数调用约定 (a0) 传递给 trap_handler。
     mv a0, sp      /* 参数 regs 指向当前栈顶 */
     call trap_handler
 

@@ -19,7 +19,7 @@
 
 
 
-
+//把用户态的虚拟地址转换为物理地址。
 static uint64_t UVA2PA(const void *va)
 {
     /* Lab4 Task5 */
@@ -58,9 +58,9 @@ static uint64_t UVA2PA(const void *va)
     // 计算最终物理地址
     // 取出 L0 页表项中的物理页框基地址
     const uint64_t phys_addr_base = PTE2PA(l0_pte);
-    // 返回物理地址 = 物理页框基地址 + 虚拟地址页内偏移
+    // 返回物理地址 = 物理页框基地址 + 虚拟地址页内偏移(低十二位)
     return phys_addr_base | (u_vaddr & (PGSIZE - 1));
-}// a
+}
 
 
 

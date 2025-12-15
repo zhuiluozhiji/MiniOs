@@ -203,7 +203,7 @@ void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
 }
 
 
-
+//copy_pgd 函数的目的是在创建新进程时，为其构建一个独立、安全的地址空间 (target_pgd)，同时确保与内核实现资源共享。
 pgd_t *copy_pgd(pgd_t *current_pgd)
 {
     /* Lab4 Task1: Deep copy page table */
@@ -212,23 +212,25 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
     memset(target_pgd, 0, PGSIZE);
 
     // 2. 遍历 L2 页表项 (Top Level)
-    for (uint64_t idx2 = 0; idx2 < 512; idx2++) {
+    for (uint64_t idx2 = 0; idx2 < 512; idx2++) {// 当前进程 (current_pgd) 的所有 512 个 L2 页表项（PTE）。
         uint64_t pte_l2 = current_pgd[idx2];
 
         // 如果页表项无效，跳过
         if ((pte_l2 & PTE_V) == 0)
             continue;
 
+// 3 4 判断：通过检查索引 idx2 是否落在预定的内核直映区范围 (VM_DIRECT_START 到 VM_DIRECT_END)。
+
         // 3. 内核空间地址检查：直接共享 (Shallow Copy)
         // 判断索引是否在内核直映区范围内
         if (idx2 >= VA2VPN2(VM_DIRECT_START) && idx2 <= VA2VPN2(VM_DIRECT_END)) {
-            target_pgd[idx2] = pte_l2;
+            target_pgd[idx2] = pte_l2;// target_pgd 中的这个 PTE 指向父进程的 L1/L0 内核页表结构，实现了 内核地址空间的物理页表共享，
             continue;
         }
 
-        // 4. 用户空间：深拷贝 L1 页表
+        // 4. 用户空间：深拷贝 L1 页表 (递归深拷贝流程，确保数据和页表结构都是全新的)
         // 获取源 L1 页表的虚拟地址
-        uint64_t *src_l1_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l2));
+        uint64_t *src_l1_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l2));//PA2VA 转换为内核可访问的虚拟地址 (src_l1_tbl)
         // 分配新的 L1 页表物理页
         uint64_t *dst_l1_tbl = (uint64_t *)alloc_page();
         memset(dst_l1_tbl, 0, PGSIZE);
@@ -262,7 +264,7 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
                 // 复制实际内存数据
                 memcpy(dst_data_page, src_data_page, PGSIZE);
 
-                // 构造新的 L0 PTE，保留原有的权限标志
+                // 构造新的 L0 PTE，保留原有的权限标志: (链接 L0：构造新的 L0 PTE，使其指向新分配的数据页，并保留原有的读/写/执行/用户权限位。
                 uint64_t flags = pte_l0 & 0x3FF; // 提取低 10 位权限
                 dst_l0_tbl[idx0] = PTE_PA2PPN(VA2PA(dst_data_page)) | flags;
             }

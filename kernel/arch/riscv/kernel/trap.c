@@ -109,9 +109,16 @@ void do_ecall_u(struct pt_regs *regs)
 	regs->sepc += 4;
 }
 
-
+//trap_handler 的主要职责是作为 S-Mode（内核态）的通用异常和中断入口，根据硬件提供的异常码 (scause)，将控制权精确地分发给相应的处理函数。
 void trap_handler(struct pt_regs *regs)
+// 仅接受一个参数 struct pt_regs *regs，表示本次 Trap 的上下文。相关的参数如 scause、sepc 等均从 regs 中获取。
+
 {
+/*
+这要求 entry.S 必须先在内核栈上完整保存 CPU 现场，并将栈顶指针 (sp) 作为 regs 参数传入。
+这意味着 trap_handler 无需再进行任何寄存器保存或恢复，它通过 regs->scause、regs->sepc 等字段直接获取所有上下文信息。
+
+*/
     // 根据 scause 寄存器的值，判断是哪种异常或中断
     switch (regs->scause) {
         

@@ -94,7 +94,7 @@ void switch_to(struct task_struct *next)
 
 
 
-// gem
+//为新进程分配独立资源。通过判断 old 是否为 NULL，决定是共享全局页表（内核线程）还是调用 copy_pgd() 进行用户空间的深拷贝（用户进程）。
 struct task_struct *copy_process(struct task_struct *old)
 {
     // 1 申请 task_struct 空间
@@ -152,6 +152,7 @@ struct task_struct *copy_process(struct task_struct *old)
 
     //  将进程挂入全局任务链表末尾
     list_add_tail(&new_task->list, &task_list);
+    
 
     LOG_DEBUG("New task created [PID = %d]\n", new_task->pid);
 
@@ -231,13 +232,17 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
 
 struct task_struct *user_mode_thread(void *file)
 {
-	// 从当前进程拷贝一个新进程
+	// 调用 copy_process() 从当前进程拷贝一个新进程
 	struct task_struct *tsk_new = copy_process(current);
-
+    //调用 load_elf_binary() 加载用户态程序到新进程的内存空间
 	load_elf_binary(file, tsk_new);
 
 	tsk_new->thread.ra = (uint64_t)ret_from_trap;  
+    //在调度器调用 __switch_to 时，执行 ret 指令后，程序流会直接跳转到 ret_from_trap 汇编代码，
+    // 而不是像内核线程那样跳转到 __kthread。
     
 	tsk_new->thread.sp = (uint64_t)task_pt_regs(tsk_new);
+    //该宏指向 tsk_new 内核栈顶部事先构造好的 struct pt_regs 结构体。
+    // ret_from_trap 汇编代码会以这个地址为起点，恢复所有通用寄存器和 CSR 的值。
 	return tsk_new;
 }
