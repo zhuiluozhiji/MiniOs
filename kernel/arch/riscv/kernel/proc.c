@@ -243,7 +243,6 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
     if (!task)
         return NULL;
 
-<<<<<<< HEAD
     // 设置线程的初始上下文， 内核线程的“蹦床”函数，负责调用 fn(arg)。
     extern void __kthread(void); // 声明外部的 __kthread 启动函数
     /*
@@ -259,13 +258,11 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
     task->thread.sp = (uint64_t)task->stack + PGSIZE; // 栈顶,线程栈顶设置为分配的内核栈页的顶端（假设栈向下增长），使得线程有自己的独立内核栈空间。
     // 设置栈顶地址.内核栈是 1 页（4KB）：,栈顶设为最高地址，栈向下生长。
     return task;
-=======
 	/* Lab2 Task3 */
 
 	LOG_INFO("created [pid = %" PRIu64 ", fn = %p, arg = %p, task = %p]\n",
 		 new_task->pid, fn, arg, (void *)new_task);
 	return new_task;
->>>>>>> upstream/lab5
 }
 
 
@@ -277,7 +274,6 @@ struct task_struct *user_mode_thread(void *file)
     //调用 load_elf_binary() 加载用户态程序到新进程的内存空间
 	load_elf_binary(file, tsk_new);
 
-<<<<<<< HEAD
 	tsk_new->thread.ra = (uint64_t)ret_from_trap;  
     //在调度器调用 __switch_to 时，执行 ret 指令后，程序流会直接跳转到 ret_from_trap 汇编代码，
     // 而不是像内核线程那样跳转到 __kthread。
@@ -285,10 +281,7 @@ struct task_struct *user_mode_thread(void *file)
 	tsk_new->thread.sp = (uint64_t)task_pt_regs(tsk_new);
     //该宏指向 tsk_new 内核栈顶部事先构造好的 struct pt_regs 结构体。
     // ret_from_trap 汇编代码会以这个地址为起点，恢复所有通用寄存器和 CSR 的值。
+    LOG_INFO("user process created [pid = %" PRIu64 "]\n", new_task->pid);
 	return tsk_new;
 }
-=======
-	LOG_INFO("user process created [pid = %" PRIu64 "]\n", new_task->pid);
-	return new_task;
-}
->>>>>>> upstream/lab5
+	

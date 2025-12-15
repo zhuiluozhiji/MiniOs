@@ -26,51 +26,48 @@
 
 
 
-//把用户态的虚拟地址转换为物理地址。
-static uint64_t UVA2PA(const void *va)
-{
-    /* Lab4 Task5 */
-    const uint64_t u_vaddr = (uint64_t)va;          // 将传入的用户虚拟地址转换为64位整数
-    const pgd_t *root_pgtbl = current->pgd;         // 获取当前进程的页目录（根页表）
+// //把用户态的虚拟地址转换为物理地址。
+// static uint64_t UVA2PA(const void *va)
+// {
+//     /* Lab4 Task5 */
+//     const uint64_t u_vaddr = (uint64_t)va;          // 将传入的用户虚拟地址转换为64位整数
+//     const pgd_t *root_pgtbl = current->pgd;         // 获取当前进程的页目录（根页表）
 
-    // L2 Page Table Lookup (二级页表查找)
-    // 根据虚拟地址的 VPN[2]（最高级别页表索引）从根页表中取出对应的页表项
-    const uint64_t l2_pte = root_pgtbl[VA2VPN2(u_vaddr)];
-    if (!(l2_pte & PTE_V)) {                         // 检查该页表项是否有效（PTE_V位）
-        LOG_ERR("PTE2 is invalid !\n");
-        return 0;                                    // 无效则返回0表示失败
-    }
+//     // L2 Page Table Lookup (二级页表查找)
+//     // 根据虚拟地址的 VPN[2]（最高级别页表索引）从根页表中取出对应的页表项
+//     const uint64_t l2_pte = root_pgtbl[VA2VPN2(u_vaddr)];
+//     if (!(l2_pte & PTE_V)) {                         // 检查该页表项是否有效（PTE_V位）
+//         LOG_ERR("PTE2 is invalid !\n");
+//         return 0;                                    // 无效则返回0表示失败
+//     }
 
-    // L1 Page Table Lookup (一级页表查找)
-    // 根据 L2 页表项中的物理页框地址，将其转换为虚拟地址后访问 L1 页表
-    const uint64_t *l1_pgtbl = (uint64_t *)PA2VA(PTE2PA(l2_pte));
-    // 取出 L1 页表中虚拟地址对应的页表项
-    const uint64_t l1_pte = l1_pgtbl[VA2VPN1(u_vaddr)];
-    if (!(l1_pte & PTE_V)) {                         // 检查有效性
-        LOG_ERR("PTE1 is invalid !\n");
-        return 0;
-    }
+//     // L1 Page Table Lookup (一级页表查找)
+//     // 根据 L2 页表项中的物理页框地址，将其转换为虚拟地址后访问 L1 页表
+//     const uint64_t *l1_pgtbl = (uint64_t *)PA2VA(PTE2PA(l2_pte));
+//     // 取出 L1 页表中虚拟地址对应的页表项
+//     const uint64_t l1_pte = l1_pgtbl[VA2VPN1(u_vaddr)];
+//     if (!(l1_pte & PTE_V)) {                         // 检查有效性
+//         LOG_ERR("PTE1 is invalid !\n");
+//         return 0;
+//     }
 
-    // L0 Page Table Lookup (零级页表查找)
-    // 同理，解析 L1 页表项指向的物理页框，转换为虚拟地址访问 L0 页表
-    const uint64_t *l0_pgtbl = (uint64_t *)PA2VA(PTE2PA(l1_pte));
-    // 取出 L0 页表对应的页表项
-    const uint64_t l0_pte = l0_pgtbl[VA2VPN0(u_vaddr)];
+//     // L0 Page Table Lookup (零级页表查找)
+//     // 同理，解析 L1 页表项指向的物理页框，转换为虚拟地址访问 L0 页表
+//     const uint64_t *l0_pgtbl = (uint64_t *)PA2VA(PTE2PA(l1_pte));
+//     // 取出 L0 页表对应的页表项
+//     const uint64_t l0_pte = l0_pgtbl[VA2VPN0(u_vaddr)];
 
-    if (!(l0_pte & PTE_V)) {                         // 再次检查页表项有效性
-        LOG_ERR("PTE0 is invalid !\n");
-        return 0;
-    }
+//     if (!(l0_pte & PTE_V)) {                         // 再次检查页表项有效性
+//         LOG_ERR("PTE0 is invalid !\n");
+//         return 0;
+//     }
 
-    // 计算最终物理地址
-    // 取出 L0 页表项中的物理页框基地址
-    const uint64_t phys_addr_base = PTE2PA(l0_pte);
-    // 返回物理地址 = 物理页框基地址 + 虚拟地址页内偏移(低十二位)
-    return phys_addr_base | (u_vaddr & (PGSIZE - 1));
-
-
-
-}
+//     // 计算最终物理地址
+//     // 取出 L0 页表项中的物理页框基地址
+//     const uint64_t phys_addr_base = PTE2PA(l0_pte);
+//     // 返回物理地址 = 物理页框基地址 + 虚拟地址页内偏移(低十二位)
+//     return phys_addr_base | (u_vaddr & (PGSIZE - 1));
+// }
 void ret_from_trap(void);
 
 size_t copy_from_user(void *dst, const void *src, size_t len)
