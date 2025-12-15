@@ -142,8 +142,53 @@ void do_page_fault(struct pt_regs *regs)
 		LOG_DEBUG("Demand Paging at 0x%lx\n", bad_addr);
 		/* Lab5 Task2 */
 
-	}
-	return;
+        /* Lab5 Task2 */
+        // 1. 分配一个新的物理页
+        void *new_page_kva = alloc_page();
+        if (!new_page_kva) {
+            LOG_ERR("Out of memory during demand paging\n");
+            goto bad;
+        }
+        
+        // 2. 准备数据：如果是文件映射，需要拷贝数据；如果是匿名映射，清零。
+        memset(new_page_kva, 0, PGSIZE); // 先清零，处理 BSS 和匿名页
+
+        if (vma->vm_file) {
+            // 计算当前页对应文件中的偏移
+            uint64_t page_start_va = PGROUNDDOWN(bad_addr);
+            uint64_t page_offset_in_vma = page_start_va - vma->vm_start;
+            
+            // 确保没有越界访问文件 (filesz 是文件大小)
+            if (page_offset_in_vma < vma->vm_filesz) {
+                // 计算需要复制的长度
+                uint64_t copy_len = vma->vm_filesz - page_offset_in_vma;
+                if (copy_len > PGSIZE) copy_len = PGSIZE;
+                
+                // 源地址: ELF 文件起始地址 + 段偏移 + 页内偏移
+                void *src = (uint8_t *)vma->vm_file + vma->vm_pgoff + page_offset_in_vma;
+                
+                memcpy(new_page_kva, src, copy_len);
+            }
+            // 如果 copy_len < PGSIZE，剩余部分已经是 0 (memset)
+        }
+        
+        // 3. 建立映射
+        // 将 VMA 权限 (VM_*) 转换为 PTE 权限 (PTE_*)
+        uint64_t pte_flags = PTE_V | PTE_U | PTE_A | PTE_D; // 基本标志
+        if (vma->vm_flags & VM_READ) pte_flags |= PTE_R;
+        if (vma->vm_flags & VM_WRITE) pte_flags |= PTE_W;
+        if (vma->vm_flags & VM_EXEC) pte_flags |= PTE_X;
+
+        create_mapping(pgtbl, (void *)PGROUNDDOWN(bad_addr), 
+                       (void *)VA2PA(new_page_kva), PGSIZE, pte_flags);
+        
+        // 4. 刷新 TLB (非常重要!)
+        asm volatile("sfence.vma");
+    }
+	/*Lab5 Task2 e */
+    return;
+
+
 
 bad:
 	PANIC("Unhandled trap: scause = %s (0x%" PRIx64 "), sepc = 0x%" PRIx64
@@ -181,8 +226,19 @@ void trap_handler(struct pt_regs *regs)
             // 处理软中断，通常用于 IPI 或进程间通信
             do_ssip();
             break;
+
+
+		case SCAUSE_IPF:
+		case SCAUSE_LPF:
+		case SCAUSE_SPF:
+			do_page_fault(regs);
+			break;
             
         default:
+			PANIC("Unhandled trap: scause = %s (0x%" PRIx64
+				"), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
+				scause_str(regs->scause), regs->scause, regs->sepc,
+				regs->stval);		
             // 捕获所有未处理的异常，通常是致命错误
             // 打印错误信息，然后进入死循环
             LOG_ERR("existing trap is unhandled! : scause = %s (0x%" PRIx64
@@ -194,28 +250,4 @@ void trap_handler(struct pt_regs *regs)
                 ;
     }
 
-}
-	switch (regs->scause) {
-	/* Lab1 Task4 */
-	case SCAUSE_SSI:
-		do_ssip();
-		break;
-	case SCAUSE_STI:
-		do_stip();
-		break;
-	case SCAUSE_ECALL_U:
-		do_ecall_u(regs);
-		break;
-	case SCAUSE_IPF:
-	case SCAUSE_LPF:
-	case SCAUSE_SPF:
-		do_page_fault(regs);
-		break;
-	default:
-		PANIC("Unhandled trap: scause = %s (0x%" PRIx64
-		      "), sepc = 0x%" PRIx64 ", stval = 0x%" PRIx64 "\n",
-		      scause_str(regs->scause), regs->scause, regs->sepc,
-		      regs->stval);
-	}
-	/* Lab2 Task4 */
 }

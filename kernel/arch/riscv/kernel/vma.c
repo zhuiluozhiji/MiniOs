@@ -42,9 +42,20 @@ void free_vma(struct mm_struct *mm)
 
 struct vm_area_struct *find_vma(struct mm_struct *mm, uint64_t addr)
 {
-	/* Lab5 Task1 */
+    /* Lab5 Task1 */
+    struct vm_area_struct *vma;
+    struct list_head *pos;
 
-	return NULL;
+    // 遍历 VMA 链表
+    list_for_each(pos, &mm->mmap) {
+        vma = list_entry(pos, struct vm_area_struct, list);
+        // 检查地址是否在该 VMA 范围内 [vm_start, vm_end)
+        if (addr >= vma->vm_start && addr < vma->vm_end) {
+            return vma;
+        }
+    }
+    
+    return NULL;
 }
 
 uint64_t do_mmap(struct mm_struct *mm, uint64_t addr, uint64_t len,
@@ -57,7 +68,24 @@ uint64_t do_mmap(struct mm_struct *mm, uint64_t addr, uint64_t len,
 
 	struct vm_area_struct *vma = kmem_cache_alloc(vma_cache);
 
-	/* Lab5 Task1 */
+	/* Lab5 Task1 s*/
+	    
+    if (!vma) {
+        LOG_ERR("Failed to allocate VMA\n");
+        return 0; // 或者返回错误码
+    }
+
+    // 初始化 VMA 字段
+    vma->vm_start = addr;
+    vma->vm_end = addr + len;
+    vma->vm_pgoff = vm_pgoff;
+    vma->vm_filesz = vm_filesz;
+    vma->vm_flags = flags;
+    vma->vm_file = file;
+
+    // 将新创建的 VMA 添加到进程的 VMA 链表末尾
+    list_add_tail(&vma->list, &mm->mmap);
+	/* Lab5 Task1 e*/
 
 	return vma->vm_start;
 }

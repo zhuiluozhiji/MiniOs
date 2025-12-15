@@ -14,8 +14,6 @@
  */
 int load_elf_binary(void *file, struct task_struct *task);
 
-<<<<<<< HEAD
-=======
 static inline uint64_t flags_phdr_to_pte(Elf64_Word p_flags)
 {
 	uint64_t perm = 0;
@@ -40,6 +38,5 @@ static inline uint64_t flags_phdr_to_vma(Elf64_Word p_flags)
 		flags |= VM_READ;
 	return flags;
 }
->>>>>>> upstream/lab5
 
 #endif
