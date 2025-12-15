@@ -1,12 +1,12 @@
 #include <csr.h>
 #include <proc.h>
-#include <binfmts.h>
+#include <binfmts.h> // 包含 flags_phdr_to_vma
 #include <elf.h>
 #include <private_kdefs.h>
 #include <mm.h>
 #include <printk.h>
 #include <string.h>
-#include <vma.h>  // 需要包含 VMA 定义
+#include <vma.h>
 #include <vm.h>
 #include <log.h>
 
@@ -40,11 +40,9 @@ int load_elf_binary(void *file, struct task_struct *task)
         }
 
         /* Lab5 Task2: 按需加载 (Demand Paging) */
-        // 将 ELF 标志转换为 VMA 标志 (VM_*)
-        uint64_t vm_flags = 0;
-        if (seg->p_flags & PF_R) vm_flags |= VM_READ;
-        if (seg->p_flags & PF_W) vm_flags |= VM_WRITE;
-        if (seg->p_flags & PF_X) vm_flags |= VM_EXEC;
+        
+        // [简化点] 使用 binfmts.h 中的辅助函数转换标志位
+        uint64_t vm_flags = flags_phdr_to_vma(seg->p_flags);
 
         // 计算对齐后的地址范围
         uint64_t vaddr_start = PGROUNDDOWN(seg->p_vaddr);
@@ -53,7 +51,6 @@ int load_elf_binary(void *file, struct task_struct *task)
 
         // 计算段在文件中的偏移 (相对于页对齐的起始地址)
         // 注意：do_mmap 需要记录文件偏移，以便 Page Fault 时能找到数据
-        // 因为 seg->p_vaddr 可能未对齐，我们需要找到对应的文件对齐位置
         uint64_t offset_in_page = seg->p_vaddr - vaddr_start;
         uint64_t file_offset_aligned = seg->p_offset - offset_in_page;
 
