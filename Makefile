@@ -96,6 +96,6 @@ ocd:
 	openocd -f openocd.cfg
 
 judge: all
-	uv --project autograder run autograder --lab lab4
+	uv --project autograder run autograder --lab lab5
 
 	
