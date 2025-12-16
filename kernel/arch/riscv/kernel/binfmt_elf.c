@@ -92,8 +92,7 @@ int load_elf_binary(void *file, struct task_struct *task)
 
     /* 4. 设置上下文 */
     task->user_sp = (void *)VM_USER_STACK_TOP;
-    
-    // 假设 proc.h 中已定义 task_pt_regs 宏
+
     start_thread(task_pt_regs(task), eheader->e_entry, (unsigned long)task->user_sp);
 
     LOG_DEBUG("ELF loaded: entry = %p, PID = %d, user_sp = %p\n", 

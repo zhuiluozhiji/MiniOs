@@ -207,36 +207,7 @@ void do_page_fault(struct pt_regs *regs)
         else { 
             LOG_WARNING("PTE permission error: va 0x%lx\n",
 				    bad_addr);
-			// LOG_WARNING("PTE permission error: va 0x%lx\n",
-			// 	    bad_addr);
-			// uint64_t pte = *ptep;
-			// LOG_ERR("Dump PTE: 0x%lx, VMA [0x%lx,0x%lx) flags=0x%lx\n",
-			// 	pte, vma->vm_start, vma->vm_end, vma->vm_flags);
-			// LOG_ERR("vm_start: 0x%lx\n", vma->vm_start);
-			// LOG_ERR("vm_end: 0x%lx\n", vma->vm_end);
-			// LOG_ERR("vm_flags: 0x%lx\n", vma->vm_flags);
-			// LOG_ERR("vm_pgoff: 0x%lx\n", vma->vm_pgoff);
-			// LOG_ERR("vm_filesz: 0x%lx\n", vma->vm_filesz);
-			// LOG_ERR("vm_file: 0x%lx\n", vma->vm_file);
 
-			// LOG_ERR("PTE bits: U=%d R=%d W=%d X=%d V=%d\n",
-			// 	(pte & PTE_U) ? 1 : 0, (pte & PTE_R) ? 1 : 0,
-			// 	(pte & PTE_W) ? 1 : 0, (pte & PTE_X) ? 1 : 0,
-			// 	(pte & PTE_V) ? 1 : 0);
-			// // 具体检查 PTE 权限
-			// if (scause == SCAUSE_IPF && !(*ptep & PTE_X)) {
-			// 	LOG_ERR("Instruction fetch from non-executable page at 0x%lx\n",
-			// 		bad_addr);
-			// } else if (scause == SCAUSE_LPF && !(*ptep & PTE_R)) {
-			// 	LOG_ERR("Load from non-readable page at 0x%lx\n",
-			// 		bad_addr);
-			// } else if (scause == SCAUSE_SPF && !(*ptep & PTE_W)) {
-			// 	LOG_ERR("Store to non-writable page at 0x%lx\n",
-			// 		bad_addr);
-			// } else {
-			// 	LOG_ERR("Unknown page fault at 0x%lx with scause %lu\n",
-			// 		bad_addr, scause);
-			// }
 			goto bad;
 		}
 	} else { // Demand Paging：PTE 不存在或无效

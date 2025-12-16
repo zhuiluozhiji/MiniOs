@@ -201,10 +201,10 @@ long sys_clone(const struct pt_regs *regs)
     // 这样子进程就拥有了和父进程一样的用户态寄存器状态 (包括用户栈 sp)
     *child_regs = *regs;
 
-    // [关键] 设置子进程的系统调用返回值为 0
+    // 设置子进程的系统调用返回值为 0
     child_regs->a0 = 0;
 
-    // [关键] 设置子进程的 PC (sepc)
+
     // 父进程的 regs->sepc 指向 ecall 指令。
     // 子进程返回后不应再次执行 ecall，而是执行下一条指令，所以要 +4
     child_regs->sepc = regs->sepc + 4;
