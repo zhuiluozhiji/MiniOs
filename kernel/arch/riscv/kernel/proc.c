@@ -18,6 +18,7 @@
 #include <kthread.h>
 #include <vm.h>
 #include <vma.h>
+#include <fs.h>
 
 #ifndef __MAX
 #define __MAX(a, b)                 \
@@ -52,6 +53,7 @@ void task_init(void)
 	/* Lab2 Task2 */
 	/* Lab4 Task1 */
 	/* Lab5 Task1 */
+	/* Bonus A */
 }
 
 void switch_to(struct task_struct *next)
@@ -68,6 +70,7 @@ struct task_struct *copy_process(struct task_struct *old)
 	/* Lab2 Task3 */
 	/* Lab4 Task1 */
 	/* Lab5 Task1 */
+	/* Bonus A */
 
 	return NULL;
 }
@@ -75,6 +78,9 @@ struct task_struct *copy_process(struct task_struct *old)
 noreturn void do_exit(int exit_code)
 {
 	LOG_DEBUG("Exit\n", current->pid);
+	if (current->parent) {
+		complete(&current->parent->child_exit_comp);
+	}
 	if (current->wait_comp) {
 		complete(current->wait_comp);
 	}
@@ -83,6 +89,7 @@ noreturn void do_exit(int exit_code)
 
 	(void)exit_code;
 
+	schedule();
 	PANIC("should not be here!\n");
 	__builtin_unreachable();
 }
@@ -95,6 +102,7 @@ void release_task(struct task_struct *task)
 	/* Lab2 Task4 */
 	/* Lab4 Task1 */
 	/* Lab5 Task1 */
+	/* Bonus A */
 
 	LOG_DEBUG("Release [PID = %" PRIu64 "] Done\n", pid);
 }

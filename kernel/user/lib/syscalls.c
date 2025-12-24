@@ -26,6 +26,33 @@ pid_t getpid(void)
 	return __syscall(__NR_getpid, 0, 0, 0, 0, 0, 0);
 }
 
+int openat(int dirfd, char *filename, int flags)
+{
+	return __syscall(__NR_openat, (long)dirfd, (long)filename, (long)flags,
+			 0, 0, 0);
+}
+
+int open(char *filename, int flags)
+{
+	return openat(AT_FDCWD, filename, flags);
+}
+
+int close(int fd)
+{
+	return __syscall(__NR_close, (long)fd, 0, 0, 0, 0, 0);
+}
+
+int read(int fd, void *buf, size_t count)
+{
+	return __syscall(__NR_read, (long)fd, (long)buf, (long)count, 0, 0, 0);
+}
+
+int lseek(int fd, int offset, int whence)
+{
+	return __syscall(__NR_lseek, (long)fd, (long)offset, (long)whence, 0, 0,
+			 0);
+}
+
 ssize_t write(int fd, const void *buf, size_t count)
 {
 	return __syscall(__NR_write, (long)fd, (long)buf, (long)count, 0, 0, 0);
@@ -34,6 +61,16 @@ ssize_t write(int fd, const void *buf, size_t count)
 int exit(int status)
 {
 	return __syscall(__NR_exit, (long)status, 0, 0, 0, 0, 0);
+}
+
+int exec(char *path)
+{
+	return __syscall(__NR_execve, (long)path, 0, 0, 0, 0, 0);
+}
+
+pid_t wait(int *status)
+{
+	return __syscall(__NR_wait, (long)status, 0, 0, 0, 0, 0);
 }
 
 pid_t fork(void)

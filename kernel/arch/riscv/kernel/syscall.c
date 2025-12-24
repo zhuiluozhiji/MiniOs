@@ -12,19 +12,10 @@
 #include <sbi.h>
 #include <printk.h>
 #include <csr.h>
+#include <fs.h>
+#include <vfs.h>
 
 void ret_from_trap(void);
-
-size_t copy_from_user(void *dst, const void *src, size_t len)
-{
-	if(!user_address(src))
-		PANIC("%p is not user address\n", src);
-	csr_set(sstatus, SSTATUS_SUM);
-	// src 指向的用户态内存可能未映射，可能触发缺页异常，未正确实现时这里也会炸
-	memcpy(dst, src, len);
-	csr_clear(sstatus, SSTATUS_SUM);
-	return len;
-}
 
 long sys_ni_syscall(const struct pt_regs *regs)
 {
@@ -32,35 +23,39 @@ long sys_ni_syscall(const struct pt_regs *regs)
 	PANIC("syscall: unsupported syscall\n");
 }
 
+long sys_openat(const struct pt_regs *regs)
+{
+	(void)regs;
+	/* Bonus A */
+	return 0;
+}
+
+long sys_close(const struct pt_regs *regs)
+{
+	(void)regs;
+	/* Bonus A */
+	return 0;
+}
+
+long sys_read(const struct pt_regs *regs)
+{
+	(void)regs;
+	/* Bonus A */
+	return 0;
+}
+
 long sys_write(const struct pt_regs *regs)
 {
-	unsigned fd = regs->a0;
-	const char *buf = (const char *)regs->a1;
-	size_t count = regs->a2;
-	if (fd != 1) {
-		PANIC("sys_write: unsupported file descriptor: %u\n", fd);
-	}
+	(void)regs;
+	/* Bonus A */
+	return 0;
+}
 
-	char *kbuf = alloc_page();
-	size_t remain = count;
-	const char *uptr = buf;
-
-	while (remain > 0) {
-		size_t chunk_size = (remain > PGSIZE) ? PGSIZE : remain;
-		size_t copied = copy_from_user(kbuf, uptr, chunk_size);
-		if (copied != chunk_size) {
-			break;
-		}
-
-		sbi_debug_console_write(chunk_size, VA2PA((uint64_t)kbuf), 0);
-
-		remain -= chunk_size;
-		uptr += chunk_size;
-	}
-
-	put_page(kbuf);
-
-	return count - remain;
+long sys_lseek(const struct pt_regs *regs)
+{
+	(void)regs;
+	/* Bonus A */
+	return 0;
 }
 
 noreturn long sys_exit(const struct pt_regs *regs)
@@ -83,9 +78,63 @@ long sys_clone(const struct pt_regs *regs)
 
 	/* Lab5 Task3 */
 
+
+	new_task->parent = current;
+	init_completion(&new_task->child_exit_comp);
+	new_task->exit_code = 0;
+
 	LOG_INFO("fork new process [pid = %" PRIu64 "]\n", new_task->pid);
 
 	return new_task->pid;
+}
+
+long sys_execve(const struct pt_regs *regs)
+{
+	(void)regs;
+	/* Bonus A */
+	return 0;
+}
+
+long sys_wait(const struct pt_regs *regs)
+{
+	// 没有使用 copy_from_user，你可能需要根据实际情况修改这里
+	int *status_ptr = (int *)regs->a0;
+	long ret_pid;
+
+	while (1) {
+		bool has_children = false;
+		struct task_struct *child = NULL;
+		struct list_head *pos;
+
+		list_for_each(pos, &task_list)
+		{
+			struct task_struct *t =
+				list_entry(pos, struct task_struct, list);
+			if (t->parent == current) {
+				has_children = true;
+				if (t->state == TASK_DEAD) {
+					child = t;
+					break;
+				}
+			}
+		}
+
+		if (child) {
+			ret_pid = child->pid;
+			if (status_ptr != NULL) {
+				*status_ptr = child->exit_code;
+			}
+			release_task(child);
+			return ret_pid;
+		}
+
+		if (!has_children) {
+			LOG_DEBUG("no child processes\n");
+			return -1;
+		}
+
+		wait_for_completion(&current->child_exit_comp);
+	}
 }
 
 long sys_clock_gettime(const struct pt_regs *regs)
@@ -104,9 +153,16 @@ void syscall_handler(struct pt_regs *regs, uint64_t syscall_num)
 
 syscall_t const sys_call_table[NR_syscalls] = {
 	[0 ... NR_syscalls - 1] = sys_ni_syscall,
+
 	[__NR_write] = sys_write,
+	[__NR_read] = sys_read,
+	[__NR_openat] = sys_openat,
+	[__NR_close] = sys_close,
+	[__NR_lseek] = sys_lseek,
 	[__NR_exit] = sys_exit,
 	[__NR_getpid] = sys_getpid,
 	[__NR_clone] = sys_clone,
+	[__NR_execve] = sys_execve,
+	[__NR_wait] = sys_wait,
 	[__NR_clock_gettime] = sys_clock_gettime,
 };

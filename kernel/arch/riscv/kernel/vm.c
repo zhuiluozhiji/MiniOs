@@ -7,6 +7,8 @@
 #include <printk.h>
 #include <csr.h>
 #include <log.h>
+#include <virtio.h>
+#include <stdbool.h>
 
 /** vmlinux.lds 各段 */
 extern uint8_t _stext[];
@@ -109,6 +111,11 @@ uint64_t setup_vm_final(void)
 
 	/* Lab3 Task2 */
 
+	// map device memory -|W|R|V
+	create_mapping(swapper_pg_dir, (void *)io_to_virt(VIRTIO_START),
+		       (void *)VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT,
+		       PTE_W | PTE_R);
+
 	return 0;
 }
 
@@ -116,6 +123,14 @@ void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
 		    uint64_t sz, uint64_t perm)
 {
 	/* Lab3 Task2 */
+}
+
+bool is_kernel_mapped(uint64_t i)
+{
+	return (i >= VA2VPN2(VM_DIRECT_START) && i <= VA2VPN2(VM_DIRECT_END)) ||
+	       (i >= VA2VPN2(io_to_virt(VIRTIO_START)) &&
+		i <= VA2VPN2(io_to_virt(VIRTIO_START) +
+			     VIRTIO_SIZE * VIRTIO_COUNT));
 }
 
 pgd_t *copy_pgd(pgd_t *old_pgd)
@@ -136,8 +151,7 @@ void free_pgd(pgd_t *pgtbl)
 			continue;
 		}
 
-		if (i >= VA2VPN2(VM_DIRECT_START) &&
-		    i <= VA2VPN2(VM_DIRECT_END)) {
+		if (is_kernel_mapped(i)) {
 			// kernel region, do not free
 			continue;
 		}

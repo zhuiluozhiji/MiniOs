@@ -74,8 +74,6 @@ noreturn void start_kernel(void)
 	reinit_completion(&common_comp);
 #endif
 
-	struct task_struct *nkthread = kthread_create(noisy_kthread, NULL);
-
 	if (strcmp((char *)_sramdisk, UAPPMAG) != 0) {
 		PANIC("UAPP: bad magic\n");
 	}
@@ -84,27 +82,11 @@ noreturn void start_kernel(void)
 	uint64_t app_offset = app_table[app_index++];
 	struct task_struct *app_proc;
 
-	// 第一个 app 创建 5 份，同时运行
-	for (int i = 0; i < 5; i++) {
-		void *app_addr = (void *)app_table + app_offset;
-		app_proc = user_mode_thread(app_addr);
-	}
+	void *app_addr = (void *)app_table + app_offset;
+	app_proc = user_mode_thread(app_addr);
 	app_proc->wait_comp = &common_comp;
 	wait_for_completion(&common_comp);
 	reinit_completion(&common_comp);
-	kill(nkthread);
-
-	// 剩余 app 逐个运行
-	while ((app_offset = app_table[app_index++])) {
-		void *app_addr = (void *)app_table + app_offset;
-		struct task_struct *app_proc = user_mode_thread(app_addr);
-		app_proc->wait_comp = &common_comp;
-		wait_for_completion(&common_comp);
-		reinit_completion(&common_comp);
-	}
-
-	// 最后跑一个 kthread 证明系统还活着，不是卡住了
-	nkthread = kthread_create(noisy_kthread, NULL);
 
 	do_exit(0);
 }
