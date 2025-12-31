@@ -7,6 +7,8 @@
 #include <printk.h>
 #include <csr.h>
 #include <log.h>
+#include <virtio.h>
+#include <stdbool.h>
 
 /** vmlinux.lds 各段 */
 extern uint8_t _stext[];
@@ -150,6 +152,17 @@ uint64_t setup_vm_final(void)
 
 
 	return (SATP_MODE_SV39 | (SATP_PA2PPN(VA2PA(swapper_pg_dir)) & 0xFFFFFFFFFFF));
+
+
+//-----------------------------------------------以下是传入的更改----------------------------
+	// map device memory -|W|R|V
+	create_mapping(swapper_pg_dir, (void *)io_to_virt(VIRTIO_START),
+		       (void *)VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT,
+		       PTE_W | PTE_R);
+
+	return 0;
+
+//-----------------------------------------------以上是传入的更改------------------------
 }
 
 // 它把一段连续物理地址 [pa, pa+sz] 映射到虚拟地址 [va, va+sz]，每次映射一页（4KB）。
@@ -201,6 +214,15 @@ void create_mapping(uint64_t pgtbl[static PGSIZE / 8], void *va, void *pa,
 
 	/* Lab3 Task2 */
 }
+
+bool is_kernel_mapped(uint64_t i)
+{
+	return (i >= VA2VPN2(VM_DIRECT_START) && i <= VA2VPN2(VM_DIRECT_END)) ||
+	       (i >= VA2VPN2(io_to_virt(VIRTIO_START)) &&
+		i <= VA2VPN2(io_to_virt(VIRTIO_START) +
+			     VIRTIO_SIZE * VIRTIO_COUNT));
+}
+
 
 
 //copy_pgd 函数的目的是在创建新进程时，为其构建一个独立、安全的地址空间 (target_pgd)，同时确保与内核实现资源共享。
@@ -300,8 +322,7 @@ void free_pgd(pgd_t *pgtbl)
 			continue;
 		}
 
-		if (i >= VA2VPN2(VM_DIRECT_START) &&
-		    i <= VA2VPN2(VM_DIRECT_END)) {
+		if (is_kernel_mapped(i)) {
 			// kernel region, do not free
 			continue;
 		}

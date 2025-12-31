@@ -41,10 +41,12 @@ CFLAGS := \
 all:
 	$(MAKE) -C lib all
 	$(MAKE) -C user all
+	$(MAKE) -C fs all
 	$(MAKE) -C arch/riscv all
 	$(LD) $(LDFLAGS) -T arch/riscv/kernel/vmlinux.lds \
 		arch/riscv/kernel/*.o \
 		lib/*.o \
+		fs/*.o \
 		user/uapp.o \
 		-o vmlinux
 	mkdir -p arch/riscv/boot
@@ -56,6 +58,7 @@ all:
 clean:
 	$(MAKE) -C lib clean
 	$(MAKE) -C user clean
+	$(MAKE) -C fs clean
 	$(MAKE) -C arch/riscv clean
 	rm -rf vmlinux vmlinux.asm System.map arch/riscv/boot
 	# Clean finished!

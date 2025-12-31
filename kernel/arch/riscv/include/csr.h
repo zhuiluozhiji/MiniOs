@@ -7,6 +7,7 @@
 #define SSTATUS_SPP (1UL << 8)
 #define SSTATUS_SUM (1UL << 18)
 #define SSTATUS_UXL_64 (2UL << 32)
+#define SSTATUS_SUM (1UL << 18)
 #define SIE_SSIE (1UL << 1)
 #define SIE_STIE (1UL << 5)
 #define SIE_SEIE (1UL << 9)

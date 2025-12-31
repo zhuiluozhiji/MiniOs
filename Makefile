@@ -5,7 +5,7 @@ CONTAINER_NAME := zju-os-code
 # File Locations
 ROOTFS_PATH := /opt/rootfs.ext2
 INITRD_PATH := /opt/initrd.gz
-FAT32_PATH := /opt/fat32.img
+FAT32_PATH := disk.img
 #KERNEL_PATH := $(wildcard /opt/linux-*)
 KERNEL_PATH := kernel
 IMAGE_PATH := $(KERNEL_PATH)/arch/riscv/boot/Image
@@ -25,7 +25,8 @@ ifeq ($(SIMULATOR),qemu-system-riscv64)
 		-nographic \
 		-machine virt \
 		-kernel $(IMAGE_PATH) \
-		-drive file=$(ROOTFS_PATH),format=raw,id=hd0,if=none \
+		-global virtio-mmio.force-legacy=false \
+		-drive file=$(FAT32_PATH),format=raw,id=hd0,if=none \
 		-device virtio-blk-device,drive=hd0 \
 		-netdev user,id=net0 \
 		-device virtio-net-device,netdev=net0 \

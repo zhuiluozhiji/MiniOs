@@ -47,6 +47,10 @@ _start:
     # init task
     call task_init
 
+    /* Bonus A */
+    call virtio_dev_init
+    call mbr_init
+
     csrw sscratch, zero
 
     tail start_kernel

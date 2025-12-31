@@ -32,6 +32,7 @@
 #include <csr.h>
 #include <completion.h>
 #include <log.h>
+#include <fs.h>
 
 register struct task_struct *current asm("tp");
 extern struct list_head task_list;
@@ -155,6 +156,11 @@ struct task_struct {
 	struct mm_struct mm; /**< 内存管理结构体 */
 	struct sched_entity se; /**< 调度实体 */
 	struct completion *wait_comp; /**< 进程等待的 completion */
+	struct files_struct files; /**< 进程的文件描述符表 */
+
+	struct task_struct *parent; /**< 父进程 */
+	struct completion child_exit_comp; /**< 子进程退出的 completion */
+	int exit_code; /**< 退出码 */
 };
 
 _Static_assert(offsetof(struct task_struct, thread) == TASK_THREAD,

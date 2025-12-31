@@ -18,6 +18,7 @@
 #include <kthread.h>
 #include <vm.h>
 #include <vma.h>
+#include <fs.h>
 
 extern char _sstack[], _estack[], _sramdisk[];
 void __switch_to(struct task_struct *prev, struct task_struct *next);
@@ -66,6 +67,8 @@ void task_init(void)
 
     current = init_task;
     list_add(&init_task->list, &task_list);
+
+	/* Bonus A */
 }
 
 void switch_to(struct task_struct *next)
@@ -83,6 +86,9 @@ struct task_struct *copy_process(struct task_struct *cntxt)
         LOG_ERR("Failed to allocate memory for new task\n");
         return NULL;
     }
+
+    
+	/* Bonus A */
 
     /* * 初始化进程上下文：
      * 如果存在父进程(cntxt)，则继承其状态；
@@ -201,6 +207,8 @@ void release_task(struct task_struct *task)
     int pid = task->pid;
     LOG_DEBUG("Release [PID = %" PRIu64 "]\n", pid);
     list_del(&task->list);
+
+	/* Bonus A */
 
     // Lab5: 释放 VMA
     free_vma(&task->mm);//该函数会遍历并销毁链表中的所有 vm_area_struct 实例，释放 Slab 缓存。
