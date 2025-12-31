@@ -54,6 +54,8 @@ void task_init(void)
     /* pgd 移动到了 mm 结构体中，且需要初始化 mmap 链表 */
     init_task->mm.pgd = (pgd_t *)swapper_pg_dir;
     INIT_LIST_HEAD(&init_task->mm.mmap);
+    //初始化 VMA 链表：调用 INIT_LIST_HEAD(&init_task->mm.mmap) 
+    // 来初始化该进程的虚拟内存区域链表，确保它是一个空的循环链表。
 
 
 // 1. kernel_sp 指向内核栈顶 (栈从高地址向下增长，所以是 stack + PGSIZE)
@@ -72,6 +74,7 @@ void switch_to(struct task_struct *next)
     __switch_to(prev, next);
 }
 
+// 进程复制（Fork）
 struct task_struct *copy_process(struct task_struct *cntxt)
 {
     /* 尝试从缓存池中分配一个新的进程控制块 */
@@ -94,7 +97,7 @@ struct task_struct *copy_process(struct task_struct *cntxt)
     /* 重置特定的链表节点和指针，避免野指针 */
     p->wait_comp = NULL;
     INIT_LIST_HEAD(&p->list);
-    INIT_LIST_HEAD(&p->mm.mmap); // 初始化内存映射区域链表
+    INIT_LIST_HEAD(&p->mm.mmap); // 链表初始化：为新进程 p 初始化其自身的 VMA 链表头
 
     /* 获取一个新的进程ID */
     p->pid = create_pid();
@@ -131,10 +134,14 @@ struct task_struct *copy_process(struct task_struct *cntxt)
     /* * 内存管理 (Memory Management) 处理：
      * 判断父进程是否拥有独立的用户态页表。
      */
+     // 判断父进程是否拥有自己的“用户态地址空间”。
     pgd_t *parent_pgd = (cntxt) ? cntxt->mm.pgd : NULL;
+
+    // 如果父进程的页表指针 pgd 不等于全局内核页表 swapper_pg_dir，则说明它是一个用户进程。
+    // 如果是创建首个内核线程，cntxt 为空，则不会进入用户进程的处理分支。
     bool has_user_pgd = (parent_pgd && parent_pgd != (pgd_t *)swapper_pg_dir);
 
-    if (has_user_pgd) {
+    if (has_user_pgd) {// 说明父进程是一个用户态程序，子进程需要继承其完整的地址空间：
         /* 如果父进程有独立页表，执行深拷贝 */
         p->mm.pgd = copy_pgd(parent_pgd);
         if (!p->mm.pgd) {
@@ -187,6 +194,7 @@ noreturn void do_exit(int exit_code)
 	__builtin_unreachable();
 }
 
+// 增加了回收内存管理元数据的逻辑：
 void release_task(struct task_struct *task)
 {
 
@@ -195,9 +203,14 @@ void release_task(struct task_struct *task)
     list_del(&task->list);
 
     // Lab5: 释放 VMA
-    free_vma(&task->mm);
+    free_vma(&task->mm);//该函数会遍历并销毁链表中的所有 vm_area_struct 实例，释放 Slab 缓存。
 
-    // Lab5: 释放页表 (访问 mm.pgd)
+
+    //释放页表：
+// 检查 task->mm.pgd 是否存在且是否为独立的用户页表。
+// 调用 free_pgd(task->mm.pgd) 递归释放多级页表所占用的物理页，并将指针置为 NULL。
+    
+// Lab5: 释放页表 (访问 mm.pgd)
     if (task->mm.pgd && task->mm.pgd != (pgd_t *)swapper_pg_dir) {
         free_pgd(task->mm.pgd);
         task->mm.pgd = NULL;

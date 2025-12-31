@@ -32,12 +32,13 @@ int load_elf_binary(void *file, struct task_struct *task)
     Elf64_Ehdr *eheader = (Elf64_Ehdr *)file;
 
     /* 1. 确保独立的页表 (Task 1) */
-    if (task->mm.pgd == swapper_pg_dir) {
+    if (task->mm.pgd == swapper_pg_dir) {//说明它还没有独立的用户空间。调用 copy_pgd 为其分配一个新的页目录表。
         task->mm.pgd = copy_pgd(swapper_pg_dir);
         /* [Lab 5 Task 1/2] 初始化 mm_struct */
         // 将 pgd 指针同步到 mm 结构中，并初始化 VMA 链表
         task->mm.pgd = task->mm.pgd;
         INIT_LIST_HEAD(&task->mm.mmap);
+        //初始化 VMA 链表：INIT_LIST_HEAD 初始化 mm.mmap。这是后续所有按需加载的基础，因为所有的内存区域都要挂在这个链表上。
     }
 
     /* 2. 遍历 Program Header Table */
@@ -82,6 +83,7 @@ int load_elf_binary(void *file, struct task_struct *task)
 
     /* 3. 处理用户栈 [Lab 5 Task 2] */
     // 同样改为按需加载 (匿名映射)
+    //匿名映射：栈不对应磁盘上的任何文件，所以 file 参数传 NULL，文件偏移和大小都是 0。
     uint64_t stack_flags = VM_READ | VM_WRITE;
     do_mmap(&task->mm, 
             VM_USER_STACK_TOP - PGSIZE, 

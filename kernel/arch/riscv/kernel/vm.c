@@ -271,7 +271,7 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
                 // 3. 增加物理页的引用计数
                 get_page(page_kva);
 
-                // 4. 将 PTE (可能已去除写权限) 填入子进程页表
+                // 4. 将 PTE (可能已去除写权限) 填入子进程页表  父子共享
                 // 此时父子进程指向同一个物理页，且都（可能）被设为了只读
                 dst_l0_tbl[idx0] = pte_l0;
             }

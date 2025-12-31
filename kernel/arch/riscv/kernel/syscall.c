@@ -188,13 +188,16 @@ long sys_clone(const struct pt_regs *regs)
 {
     /* 1. 创建新进程 (深拷贝 task_struct, 页表, VMA 等) */
     struct task_struct *new_task = copy_process(current);
+// 调用 copy_process 完成繁重的“克隆”工作。这包括分配 PCB、复制 VMA 链表、建立写时复制（COW）的页表映射、分配内核栈等。
+
     if (!new_task) {
         LOG_ERR("sys_clone: copy_process failed\n");
         return -1;
     }
 
     /* 2. 设置子进程的 Trap 上下文 (pt_regs) */
-    // 获取子进程内核栈顶的 pt_regs 结构体指针
+	
+    // 定位栈顶：task_pt_regs 宏计算出子进程内核栈顶存放寄存器的位置。
     struct pt_regs *child_regs = task_pt_regs(new_task);
     
     // 将父进程当前的 Trap 上下文完整拷贝给子进程
@@ -211,10 +214,10 @@ long sys_clone(const struct pt_regs *regs)
 
     /* 3. 设置子进程的调度上下文 (thread_struct) */
     // 当子进程被 __switch_to 调度时：
-    // 1. 跳转地址 (ra) 设为 ret_from_trap，以便从内核态返回用户态
+    	// 1. 跳转地址 (ra) 设为 ret_from_trap，以便从内核态返回用户态
     new_task->thread.ra = (uint64_t)ret_from_trap;
     
-    // 2. 内核栈指针 (sp) 设为 child_regs 的地址
+    	// 2. 内核栈指针 (sp) 设为 child_regs 的地址
     // 因为 ret_from_trap 汇编逻辑期望 sp 指向当前栈顶的 pt_regs 数据
     new_task->thread.sp = (uint64_t)child_regs;
 

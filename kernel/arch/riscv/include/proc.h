@@ -113,13 +113,24 @@ static inline int user_mode(struct pt_regs *regs)
 	return (regs->sstatus & SSTATUS_SPP) == 0;
 }
 
+
+
+
+//mm_struct 的全称是 Memory Management Structure（内存管理结构体）。它是对一个进程虚拟地址空间的完整抽象和描述。
+//内核需要一个专门的结构来整合所有与内存相关的元数据。mm_struct 就是这个整合者，它代表了进程看到的整个虚拟世界。
 /**
  * @brief 内存管理结构体
  */
+
+
+
 struct mm_struct {
 	pgd_t *pgd; /**< 根页表 */
+	
 	struct list_head mmap; /**< 虚拟内存区域链表 */
+	// 它记录了该进程申请了哪些内存块（如代码段、堆、栈），这些内存块有什么权限（读/写/执行），以及它们是否关联了文件。
 };
+
 
 /**
  * @brief 线程上下文结构体

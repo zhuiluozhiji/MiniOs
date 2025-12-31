@@ -135,9 +135,9 @@ void do_page_fault(struct pt_regs *regs)
 			    bad_addr);
 		goto bad;
 	}
-
-	if (ptep && (*ptep & PTE_V)) {
-		if (scause == SCAUSE_SPF) { // CoW：PTE 存在且有效，写缺页错误
+// 进入写时复制 (COW) 逻辑
+	if (ptep && (*ptep & PTE_V)) {//判断条件：页表项 (ptep) 存在且有效 (PTE_V)，说明物理内存其实已经分配了。
+		if (scause == SCAUSE_SPF) { // 场景识别：但是 CPU 依然报错且原因是“写操作” (SCAUSE_SPF)，这正是 COW 机制的特征——父子进程共享着标为“只读”的物理页，现在有人想写了。
 			// 没必要检查 W 了，肯定是没有的
 			LOG_DEBUG("CoW at 0x%lx\n", bad_addr);
             //-------------------------------------------------------------------------------------
@@ -182,7 +182,7 @@ void do_page_fault(struct pt_regs *regs)
                 // === Case 2: 页面独占 (RefCnt == 1) ===
                 // 说明只有当前进程在使用该页，直接恢复写权限即可 (Reuse)
 
-                // 再次确认 VMA 允许写操作 (虽然前面已检查，作为防御性编程)
+                // 再次确认 VMA 允许写操作 
                 if (vma->vm_flags & VM_WRITE) {
                     *ptep |= PTE_W; // 恢复写权限
                     *ptep |= PTE_D; // 标记为脏 (Dirty)
@@ -228,6 +228,7 @@ void do_page_fault(struct pt_regs *regs)
             // 计算当前页对应文件中的偏移
             uint64_t page_start_va = PGROUNDDOWN(bad_addr);
             uint64_t page_offset_in_vma = page_start_va - vma->vm_start;
+            //计算出当前页相对于这个 VMA 起始位置偏移了多少字节。
             
             // 确保没有越界访问文件 (filesz 是文件大小)
             if (page_offset_in_vma < vma->vm_filesz) {
@@ -250,6 +251,7 @@ void do_page_fault(struct pt_regs *regs)
         if (vma->vm_flags & VM_WRITE) pte_flags |= PTE_W;
         if (vma->vm_flags & VM_EXEC) pte_flags |= PTE_X;
 
+        //将计算出的 PGROUNDDOWN(bad_addr)（虚拟页号）与 VA2PA(new_page_kva)（物理页号）填入多级页表中。
         create_mapping(pgtbl, (void *)PGROUNDDOWN(bad_addr), 
                        (void *)VA2PA(new_page_kva), PGSIZE, pte_flags);
         
