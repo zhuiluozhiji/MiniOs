@@ -128,42 +128,74 @@ satp:
     return 0;
 }
 
+// uint64_t setup_vm_final(void)
+// {
+// 	memset(swapper_pg_dir, 0, PGSIZE);
+
+// 	/* Lab3 Task2 */
+// 	// .text: 可读可执行
+// 	create_mapping(swapper_pg_dir, (void *)_stext, (void *)VA2PA(_stext),
+// 		       (uint64_t)_srodata - (uint64_t)_stext,
+// 		       PTE_V | PTE_R | PTE_X | PTE_A | PTE_D);
+
+// 	// .rodata: 只读
+// 	create_mapping(swapper_pg_dir, (void *)_srodata,
+// 		       (void *)VA2PA(_srodata),
+// 		       (uint64_t)_sdata - (uint64_t)_srodata,
+// 		       PTE_V | PTE_R | PTE_A | PTE_D);
+
+// 	// .data + .bss 与剩余物理内存: 可写
+// 	create_mapping(swapper_pg_dir, (void *)_sdata, (void *)VA2PA(_sdata),
+// 		       PHY_END - (uint64_t)VA2PA(_sdata),
+// 		       PTE_V | PTE_R | PTE_W | PTE_A | PTE_D);
+
+
+
+// 	return (SATP_MODE_SV39 | (SATP_PA2PPN(VA2PA(swapper_pg_dir)) & 0xFFFFFFFFFFF));
+
+
+// //-----------------------------------------------以下是传入的更改----------------------------
+// 	// map device memory -|W|R|V
+// 	create_mapping(swapper_pg_dir, (void *)io_to_virt(VIRTIO_START),
+// 		       (void *)VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT,
+// 		       PTE_W | PTE_R);
+
+// 	return 0;
+
+// //-----------------------------------------------以上是传入的更改------------------------
+// }
+
 uint64_t setup_vm_final(void)
 {
-	memset(swapper_pg_dir, 0, PGSIZE);
+    memset(swapper_pg_dir, 0, PGSIZE);
 
-	/* Lab3 Task2 */
-	// .text: 可读可执行
-	create_mapping(swapper_pg_dir, (void *)_stext, (void *)VA2PA(_stext),
-		       (uint64_t)_srodata - (uint64_t)_stext,
-		       PTE_V | PTE_R | PTE_X | PTE_A | PTE_D);
+    // .text: 可读可执行
+    create_mapping(swapper_pg_dir, (void *)_stext, (void *)VA2PA(_stext),
+               (uint64_t)_srodata - (uint64_t)_stext,
+               PTE_V | PTE_R | PTE_X | PTE_A | PTE_D);
 
-	// .rodata: 只读
-	create_mapping(swapper_pg_dir, (void *)_srodata,
-		       (void *)VA2PA(_srodata),
-		       (uint64_t)_sdata - (uint64_t)_srodata,
-		       PTE_V | PTE_R | PTE_A | PTE_D);
+    // .rodata: 只读
+    create_mapping(swapper_pg_dir, (void *)_srodata,
+               (void *)VA2PA(_srodata),
+               (uint64_t)_sdata - (uint64_t)_srodata,
+               PTE_V | PTE_R | PTE_A | PTE_D);
 
-	// .data + .bss 与剩余物理内存: 可写
-	create_mapping(swapper_pg_dir, (void *)_sdata, (void *)VA2PA(_sdata),
-		       PHY_END - (uint64_t)VA2PA(_sdata),
-		       PTE_V | PTE_R | PTE_W | PTE_A | PTE_D);
+    // .data + .bss 与剩余物理内存: 可写
+    create_mapping(swapper_pg_dir, (void *)_sdata, (void *)VA2PA(_sdata),
+               PHY_END - (uint64_t)VA2PA(_sdata),
+               PTE_V | PTE_R | PTE_W | PTE_A | PTE_D);
 
+    //-----------------------------------------------
+    // 关键修复位置：VirtIO 设备映射
+    // 必须加上 PTE_V，否则会触发缺页异常！
+    create_mapping(swapper_pg_dir, (void *)io_to_virt(VIRTIO_START),
+               (void *)VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT,
+               PTE_V | PTE_W | PTE_R | PTE_D | PTE_A); 
+    //-----------------------------------------------
 
-
-	return (SATP_MODE_SV39 | (SATP_PA2PPN(VA2PA(swapper_pg_dir)) & 0xFFFFFFFFFFF));
-
-
-//-----------------------------------------------以下是传入的更改----------------------------
-	// map device memory -|W|R|V
-	create_mapping(swapper_pg_dir, (void *)io_to_virt(VIRTIO_START),
-		       (void *)VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT,
-		       PTE_W | PTE_R);
-
-	return 0;
-
-//-----------------------------------------------以上是传入的更改------------------------
+    return (SATP_MODE_SV39 | (SATP_PA2PPN(VA2PA(swapper_pg_dir)) & 0xFFFFFFFFFFF));
 }
+
 
 // 它把一段连续物理地址 [pa, pa+sz] 映射到虚拟地址 [va, va+sz]，每次映射一页（4KB）。
 /*
@@ -226,6 +258,97 @@ bool is_kernel_mapped(uint64_t i)
 
 
 //copy_pgd 函数的目的是在创建新进程时，为其构建一个独立、安全的地址空间 (target_pgd)，同时确保与内核实现资源共享。
+// pgd_t *copy_pgd(pgd_t *current_pgd)
+// {
+//     /* Lab5 Task4: Copy-On-Write Implementation */
+//     // 1. 分配新的页目录基地址 (L2 Page Table)
+//     pgd_t *target_pgd = (pgd_t *)alloc_page();
+//     memset(target_pgd, 0, PGSIZE);
+
+//     // 2. 遍历 L2 页表项 (Top Level)
+//     for (uint64_t idx2 = 0; idx2 < 512; idx2++) {
+//         uint64_t pte_l2 = current_pgd[idx2];
+
+//         // 如果页表项无效，跳过
+//         if ((pte_l2 & PTE_V) == 0)
+//             continue;
+
+//         // 3. 内核空间地址检查：直接共享 (Shallow Copy)
+//         // 判断索引是否在内核直映区范围内
+//         if (idx2 >= VA2VPN2(VM_DIRECT_START) && idx2 <= VA2VPN2(VM_DIRECT_END)) {
+//             target_pgd[idx2] = pte_l2;
+//             continue;
+//         }
+
+//         // 4. 用户空间：创建各级页表结构，但共享物理数据页
+//         // 获取源 L1 页表的虚拟地址
+//         uint64_t *src_l1_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l2));
+//         // 分配新的 L1 页表物理页
+//         uint64_t *dst_l1_tbl = (uint64_t *)alloc_page();
+//         memset(dst_l1_tbl, 0, PGSIZE);
+
+//         // 遍历 L1 页表项 (Middle Level)
+//         for (uint64_t idx1 = 0; idx1 < 512; idx1++) {
+//             uint64_t pte_l1 = src_l1_tbl[idx1];
+            
+//             // 检查有效位
+//             if (!(pte_l1 & PTE_V))
+//                 continue;
+
+//             // 获取源 L0 页表的虚拟地址
+//             uint64_t *src_l0_tbl = (uint64_t *)PA2VA(PTE2PA(pte_l1));
+//             // 分配新的 L0 页表
+//             uint64_t *dst_l0_tbl = (uint64_t *)alloc_page();
+//             memset(dst_l0_tbl, 0, PGSIZE);
+
+//             // 遍历 L0 页表项 (Leaf Level)
+//             for (uint64_t idx0 = 0; idx0 < 512; idx0++) {
+//                 uint64_t pte_l0 = src_l0_tbl[idx0];
+
+//                 if ((pte_l0 & PTE_V) == 0)
+//                     continue;
+
+//                 /* --- Lab5 Task4: COW 核心逻辑 --- */
+                
+//                 // 1. 如果该页原本是可写的，则将其标记为只读
+//                 if (pte_l0 & PTE_W) {
+//                     // 清除 PTE_W 标志
+//                     pte_l0 &= ~PTE_W;
+                    
+//                     // 关键：修改父进程的页表项为只读
+//                     src_l0_tbl[idx0] = pte_l0;
+//                 }
+
+//                 // 2. 获取物理页的虚拟地址
+//                 void *page_kva = (void *)PA2VA(PTE2PA(pte_l0));
+
+//                 // 3. 增加物理页的引用计数
+//                 get_page(page_kva);
+
+//                 // 4. 将 PTE (可能已去除写权限) 填入子进程页表  父子共享
+//                 // 此时父子进程指向同一个物理页，且都（可能）被设为了只读
+//                 dst_l0_tbl[idx0] = pte_l0;
+//             }
+
+//             // 将新的 L0 页表链接到 L1 页表项
+//             dst_l1_tbl[idx1] = PTE_PA2PPN(VA2PA(dst_l0_tbl)) | PTE_V;
+//         }
+
+//         // 将新的 L1 页表链接到 L2 (根) 页表项
+//         target_pgd[idx2] = PTE_PA2PPN(VA2PA(dst_l1_tbl)) | PTE_V;
+//     }
+
+//     // 5. 刷新 TLB
+//     // 因为我们修改了当前运行进程（父进程）的页表权限（移除了写权限），
+//     // 必须刷新 TLB 以确保 CPU 不会使用旧的、可写的缓存条目。
+//     asm volatile("sfence.vma");
+
+//     return target_pgd;
+// }
+
+
+
+// kernel/arch/riscv/kernel/vm.c
 pgd_t *copy_pgd(pgd_t *current_pgd)
 {
     /* Lab5 Task4: Copy-On-Write Implementation */
@@ -242,8 +365,10 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
             continue;
 
         // 3. 内核空间地址检查：直接共享 (Shallow Copy)
-        // 判断索引是否在内核直映区范围内
-        if (idx2 >= VA2VPN2(VM_DIRECT_START) && idx2 <= VA2VPN2(VM_DIRECT_END)) {
+        // [修正] 这里直接调用 is_kernel_mapped(idx2)
+        // 你的 is_kernel_mapped 函数中已经包含了对 VirtIO 区域 (0xffffffc8...) 的判断。
+        // 使用它替代原先的手动范围检查，就能正确跳过 VirtIO 区域的深拷贝，避免 get_page 报错。
+        if (is_kernel_mapped(idx2)) {
             target_pgd[idx2] = pte_l2;
             continue;
         }
@@ -294,7 +419,6 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
                 get_page(page_kva);
 
                 // 4. 将 PTE (可能已去除写权限) 填入子进程页表  父子共享
-                // 此时父子进程指向同一个物理页，且都（可能）被设为了只读
                 dst_l0_tbl[idx0] = pte_l0;
             }
 
@@ -307,13 +431,10 @@ pgd_t *copy_pgd(pgd_t *current_pgd)
     }
 
     // 5. 刷新 TLB
-    // 因为我们修改了当前运行进程（父进程）的页表权限（移除了写权限），
-    // 必须刷新 TLB 以确保 CPU 不会使用旧的、可写的缓存条目。
     asm volatile("sfence.vma");
 
     return target_pgd;
 }
-
 void free_pgd(pgd_t *pgtbl)
 {
 	for (uint64_t i = 0; i < 512; i++) {

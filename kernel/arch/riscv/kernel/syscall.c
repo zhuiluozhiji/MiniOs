@@ -94,37 +94,112 @@ long sys_ni_syscall(const struct pt_regs *regs)
 
 long sys_openat(const struct pt_regs *regs)
 {
-	(void)regs;
 	/* Bonus A */
-	return 0;
+	const char *user_path = (const char *)regs->a1;
+	int flags = (int)regs->a2;
+	
+	// 在内核栈上分配缓冲区
+	char kpath[256]; 
+	
+	// [修复] 从用户态拷贝字符串到内核态
+	csr_set(sstatus, SSTATUS_SUM);
+	
+	// 手动拷贝字符串，防止 memcpy 无法处理未知的长度或页边界
+	char *dst = kpath;
+	const char *src = user_path;
+	int i = 0;
+	while (i < 255) {
+		char c = *src++;
+		*dst++ = c;
+		if (c == '\0') break;
+		i++;
+	}
+	kpath[255] = '\0'; // 确保截断
+
+	csr_clear(sstatus, SSTATUS_SUM);
+
+	// 传入内核空间的 kpath，此时 file_open 可以安全访问
+	return file_open(&current->files, kpath, flags);
 }
 
 long sys_close(const struct pt_regs *regs)
 {
-	(void)regs;
 	/* Bonus A */
-	return 0;
+	// a0: fd
+	int fd = (int)regs->a0;
+	// 调用 Task 1 中实现的 free_file
+	return free_file(&current->files, fd);
 }
 
 long sys_read(const struct pt_regs *regs)
 {
 	(void)regs;
 	/* Bonus A */
-	return 0;
+int fd = (int)regs->a0;
+	void *buf = (void *)regs->a1;
+	uint64_t len = regs->a2;
+
+    // [DEBUG] 打印 fd 和 len，确认 syscall 被触发
+    // printk("[DEBUG] sys_read called: fd=%d, len=%ld\n", fd, len);
+
+	struct file *f = find_file_by_fd(&current->files, fd);
+
+	if (!f) {
+        // [DEBUG] 找不到文件对象，说明 file_init 可能没跑，或者 fd 传错了
+        printk("[ERR] sys_read: fd %d not found in current->files!\n", fd);
+		return -1;
+    }
+
+    if (!(f->perms & FILE_READABLE)) {
+        printk("[ERR] sys_read: fd %d is not readable!\n", fd);
+        return -1;
+    }
+    
+    if (!f->read) {
+        printk("[ERR] sys_read: fd %d has no read function!\n", fd);
+        return -1;
+    }
+
+	return f->read(f, buf, len);
 }
 
 long sys_write(const struct pt_regs *regs)
 {
 	(void)regs;
 	/* Bonus A */
+	int fd = (int)regs->a0;
+	const void *buf = (const void *)regs->a1;
+	uint64_t len = regs->a2;
+
+	struct file *f = find_file_by_fd(&current->files, fd);
+	
+	// 检查文件是否存在、是否有写权限、是否有写函数
+	if (!f || !(f->perms & FILE_WRITABLE) || !f->write) {
+		return -1;
+	}
+
+	return f->write(f, buf, len);
 	return 0;
 }
 
+
+
 long sys_lseek(const struct pt_regs *regs)
 {
-	(void)regs;
 	/* Bonus A */
-	return 0;
+	// a0: fd
+	// a1: offset
+	// a2: whence
+	int fd = (int)regs->a0;
+	int64_t offset = (int64_t)regs->a1;
+	uint64_t whence = (uint64_t)regs->a2;
+
+	struct file *f = find_file_by_fd(&current->files, fd);
+	if (!f || !f->lseek) {
+		return -1;
+	}
+
+	return f->lseek(f, offset, whence);
 }
 
 noreturn long sys_exit(const struct pt_regs *regs)

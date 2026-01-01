@@ -69,6 +69,10 @@ void task_init(void)
     list_add(&init_task->list, &task_list);
 
 	/* Bonus A */
+    // 初始化 init_task 的文件描述符表（创建 0, 1, 2）
+    file_init(&init_task->files);
+    // 初始化子进程退出完成量
+    init_completion(&init_task->child_exit_comp);
 }
 
 void switch_to(struct task_struct *next)
@@ -96,8 +100,14 @@ struct task_struct *copy_process(struct task_struct *cntxt)
      */
     if (cntxt) {
         memcpy(p, cntxt, sizeof(*p));
+        /* Bonus A */
+        // 关键：memcpy 后 p->files 里的链表头是指向 cntxt 的，必须重新初始化并深拷贝
+        copy_files(&p->files, &cntxt->files);
     } else {
         memset(p, 0, sizeof(*p));
+        /* Bonus A */
+        // 如果没有父进程上下文，初始化空的 fd_list (通常只有 init_task 会走到这之前的逻辑)
+        INIT_LIST_HEAD(&p->files.fd_list);
     }
 
     /* 重置特定的链表节点和指针，避免野指针 */
@@ -209,6 +219,7 @@ void release_task(struct task_struct *task)
     list_del(&task->list);
 
 	/* Bonus A */
+    free_files(&task->files);
 
     // Lab5: 释放 VMA
     free_vma(&task->mm);//该函数会遍历并销毁链表中的所有 vm_area_struct 实例，释放 Slab 缓存。
