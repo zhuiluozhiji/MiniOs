@@ -12,7 +12,7 @@
  * @param task 目标任务结构体
  * @return 成功返回 0
  */
-int load_elf_binary(void *file, struct task_struct *task);
+int load_elf_binary(const char *path, struct task_struct *task);
 
 static inline uint64_t flags_phdr_to_pte(Elf64_Word p_flags)
 {

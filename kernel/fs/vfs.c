@@ -10,6 +10,7 @@
 #include <csr.h>
 #include <vm.h>
 #include "log.h"  // 或者是你实验框架中定义的日志头文件
+#include <sched.h>
 
 
 // 辅助函数：从用户态读取数据
@@ -37,6 +38,7 @@ static char uart_getchar()
             // printk("[DEBUG] uart_getchar: 0x%x\n", ret);
 			break;
 		}
+		schedule();
 		// [DEBUG] 如果想看是不是死循环在这里（通常不需要，除非完全卡死）
         // printk(".");
 	}

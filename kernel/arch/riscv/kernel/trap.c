@@ -10,6 +10,8 @@
 #include <trap.h>
 #include <mm.h>
 #include <string.h>
+// 确保包含 fs.h
+#include <fs.h>
 
 #define PA2PPN(pa) ((uint64_t)(pa) >> 12)
 #define INTO_PTE(ppn, perm) ((((uint64_t)(ppn)) << 10) | (perm))
@@ -98,7 +100,6 @@ uint64_t *walk_pgd(uint64_t *pgd, uint64_t va)
 
 	return NULL;
 }
-
 void do_page_fault(struct pt_regs *regs)
 {
 	struct task_struct *curr = current;
@@ -106,160 +107,132 @@ void do_page_fault(struct pt_regs *regs)
 	uint64_t scause = regs->scause;
 	uint64_t bad_addr = regs->stval;
 
-	// LOG_DEBUG(
-	// 	"do_page_fault ENTRY: scause=%lu (%s) stval=0x%lx sepc=0x%lx pid=%" PRIu64,
-	// 	scause, scause_str(scause), bad_addr, sepc, current->pid);
-
 	struct vm_area_struct *vma = find_vma(&curr->mm, bad_addr);
 	pgd_t *pgtbl = curr->mm.pgd;
 	uint64_t *ptep = walk_pgd(pgtbl, bad_addr);
 
-	// 检查 VMA 存在且权限正确
+	// 1. 检查 VMA 存在且权限正确
 	if (!vma) {
 		LOG_ERR("VMA not found error: va 0x%lx\n", bad_addr);
-		// VMA 不存在，运行时错误，直接杀死进程
 		do_exit(-1);
 	}
 	if (scause == SCAUSE_SPF && !(vma->vm_flags & VM_WRITE)) {
-		LOG_WARNING("VMA permission error: Write to NO area 0x%lx\n",
-			    bad_addr);
+		LOG_WARNING("VMA permission error: Write to NO area 0x%lx\n", bad_addr);
 		goto bad;
 	}
 	if (scause == SCAUSE_IPF && !(vma->vm_flags & VM_EXEC)) {
-		LOG_WARNING("VMA permission error: Exec NX area 0x%lx\n",
-			    bad_addr);
+		LOG_WARNING("VMA permission error: Exec NX area 0x%lx\n", bad_addr);
 		goto bad;
 	}
 	if (scause == SCAUSE_LPF && !(vma->vm_flags & VM_READ)) {
-		LOG_WARNING("VMA permission error: Read to NO area 0x%lx\n",
-			    bad_addr);
+		LOG_WARNING("VMA permission error: Read to NO area 0x%lx\n", bad_addr);
 		goto bad;
 	}
-// 进入写时复制 (COW) 逻辑
-	if (ptep && (*ptep & PTE_V)) {//判断条件：页表项 (ptep) 存在且有效 (PTE_V)，说明物理内存其实已经分配了。
-		if (scause == SCAUSE_SPF) { // 场景识别：但是 CPU 依然报错且原因是“写操作” (SCAUSE_SPF)，这正是 COW 机制的特征——父子进程共享着标为“只读”的物理页，现在有人想写了。
-			// 没必要检查 W 了，肯定是没有的
-			LOG_DEBUG("CoW at 0x%lx\n", bad_addr);
-            //-------------------------------------------------------------------------------------
-			/* Lab5 Task4 */
-/* Lab5 Task4: Copy-On-Write Implementation */
+
+    // 2. 检查页表项是否存在 (PTE_V)
+	if (ptep && (*ptep & PTE_V)) {
+        // === Copy On Write (CoW) 处理 ===
+		if (scause == SCAUSE_SPF) { 
+			// LOG_DEBUG("CoW at 0x%lx\n", bad_addr);
             
-            // 1. 获取原物理页的内核虚拟地址 (用于访问数据和检查引用计数)
-            // PTE2PA: 从 PTE 获取物理地址
-            // PA2VA: 物理地址 -> 内核直接映射区域的虚拟地址
+            // a. 获取原物理页的内核虚拟地址
             void *pa_kva = (void *)PA2VA(PTE2PA(*ptep));
 
-            // 2. 检查该物理页的引用计数
+            // b. 检查引用计数
             if (refcnt_page(pa_kva) > 1) {
-                // === Case 1: 页面被共享 (RefCnt > 1) ===
-                // 需要执行“复制”操作：分配新页 -> 拷贝数据 -> 映射新页
-
-                // a. 分配新的物理页
+                // Case 1: 共享页面 (RefCnt > 1)，需要复制
                 void *new_page_kva = alloc_page();
                 if (!new_page_kva) {
                     LOG_ERR("COW: failed to allocate new page\n");
                     goto bad;
                 }
 
-                // b. 将原页面的内容拷贝到新页面
                 memcpy(new_page_kva, pa_kva, PGSIZE);
+                put_page(pa_kva); // 减少原页引用计数
 
-                // c. 减少原物理页的引用计数 (因为当前进程不再引用它了)
-                put_page(pa_kva);
-
-                // d. 构造新的页表项权限
-                // 基础权限: 有效、用户态、已访问、已脏
+                // 构造新权限
                 uint64_t perm = PTE_V | PTE_U | PTE_A | PTE_D;
-                // 根据 VMA 恢复读/写/执行权限
                 if (vma->vm_flags & VM_READ) perm |= PTE_R;
-                if (vma->vm_flags & VM_WRITE) perm |= PTE_W; // 关键：COW 后必须可写
+                if (vma->vm_flags & VM_WRITE) perm |= PTE_W;
                 if (vma->vm_flags & VM_EXEC) perm |= PTE_X;
 
-                // e. 更新 PTE，使其指向新分配的物理页
+                // 更新 PTE 指向新页
                 *ptep = PTE_PA2PPN(VA2PA(new_page_kva)) | perm;
-
             } else {
-                // === Case 2: 页面独占 (RefCnt == 1) ===
-                // 说明只有当前进程在使用该页，直接恢复写权限即可 (Reuse)
-
-                // 再次确认 VMA 允许写操作 
+                // Case 2: 独占页面 (RefCnt == 1)，直接恢复写权限
                 if (vma->vm_flags & VM_WRITE) {
-                    *ptep |= PTE_W; // 恢复写权限
-                    *ptep |= PTE_D; // 标记为脏 (Dirty)
+                    *ptep |= PTE_W;
+                    *ptep |= PTE_D;
                 } else {
-                    // 如果 VMA 本身不可写，却触发了写异常，属于非法访问
                     goto bad;
                 }
             }
 
-            // 3. 刷新 TLB
-            // 修改了页表项映射或权限，必须刷新 TLB 才能生效
+            // c. 刷新 TLB
             asm volatile("sfence.vma");
-
-            // 4. 返回
-            // 处理完成，返回后 CPU 会重新执行触发异常的 Store 指令，这次应该能成功写入
             return;
-            
-        //---------------------------------------------------------------------------------------
-		}
-        
-        
-        else { 
-            LOG_WARNING("PTE permission error: va 0x%lx\n",
-				    bad_addr);
-
+		} else { 
+            // 权限错误 (如尝试写只读页面但不是 CoW 场景)
+            LOG_WARNING("PTE permission error: va 0x%lx\n", bad_addr);
 			goto bad;
 		}
-	} else { // Demand Paging：PTE 不存在或无效
-		LOG_DEBUG("Demand Paging at 0x%lx\n", bad_addr);
-        /* Lab5 Task2 */
-        // ------------------------------------------------------------------------------
-        // 1. 分配一个新的物理页
+	} else { 
+        // === Demand Paging (缺页加载) 处理 ===
+		// LOG_DEBUG("Demand Paging at 0x%lx\n", bad_addr);
+        
+        // a. 分配新物理页
         void *new_page_kva = alloc_page();
         if (!new_page_kva) {
             LOG_ERR("Out of memory during demand paging\n");
             goto bad;
         }
         
-        // 2. 准备数据：如果是文件映射，需要拷贝数据；如果是匿名映射，清零。
-        memset(new_page_kva, 0, PGSIZE); // 先清零，处理 BSS 和匿名页
+        // b. 先清零页面 (处理 BSS 段、匿名页或文件不足一页的情况)
+        memset(new_page_kva, 0, PGSIZE);
 
+        // c. 如果 VMA 关联了文件，从文件系统读取数据
         if (vma->vm_file) {
-            // 计算当前页对应文件中的偏移
+            struct file *f = (struct file *)vma->vm_file;
+
+            // 计算缺页地址对应的页起始地址
             uint64_t page_start_va = PGROUNDDOWN(bad_addr);
+            // 计算该页在 VMA 中的偏移
             uint64_t page_offset_in_vma = page_start_va - vma->vm_start;
-            //计算出当前页相对于这个 VMA 起始位置偏移了多少字节。
             
-            // 确保没有越界访问文件 (filesz 是文件大小)
+            // 确保没有越界访问文件 (vm_filesz 是文件大小)
             if (page_offset_in_vma < vma->vm_filesz) {
-                // 计算需要复制的长度
+                // 计算需要读取的长度 (最多一页)
                 uint64_t copy_len = vma->vm_filesz - page_offset_in_vma;
                 if (copy_len > PGSIZE) copy_len = PGSIZE;
                 
-                // 源地址: ELF 文件起始地址 + 段偏移 + 页内偏移
-                void *src = (uint8_t *)vma->vm_file + vma->vm_pgoff + page_offset_in_vma;
-                
-                memcpy(new_page_kva, src, copy_len);
+                // 计算文件中的绝对偏移 = 段在文件中的偏移 + 页在段中的偏移
+                uint64_t file_offset = vma->vm_pgoff + page_offset_in_vma;
+
+                // [关键修改] 调用文件系统接口读取
+                if (f->lseek && f->read) {
+                    f->lseek(f, file_offset, SEEK_SET);
+                    // 读取到内核缓冲区 (new_page_kva)
+                    f->read(f, new_page_kva, copy_len);
+                }
             }
-            // 如果 copy_len < PGSIZE，剩余部分已经是 0 (memset)
+        } else {
+            // 如果没有文件 (匿名映射)，前面 memset 已经置 0 了
         }
         
-        // 3. 建立映射
-        // 将 VMA 权限 (VM_*) 转换为 PTE 权限 (PTE_*)
-        uint64_t pte_flags = PTE_V | PTE_U | PTE_A | PTE_D; // 基本标志
+        // d. 构造 PTE 权限
+        uint64_t pte_flags = PTE_V | PTE_U | PTE_A | PTE_D;
         if (vma->vm_flags & VM_READ) pte_flags |= PTE_R;
         if (vma->vm_flags & VM_WRITE) pte_flags |= PTE_W;
         if (vma->vm_flags & VM_EXEC) pte_flags |= PTE_X;
 
-        //将计算出的 PGROUNDDOWN(bad_addr)（虚拟页号）与 VA2PA(new_page_kva)（物理页号）填入多级页表中。
+        // e. 建立映射
         create_mapping(pgtbl, (void *)PGROUNDDOWN(bad_addr), 
                        (void *)VA2PA(new_page_kva), PGSIZE, pte_flags);
         
-        // 4. 刷新 TLB (非常重要!)
+        // f. 刷新 TLB
         asm volatile("sfence.vma");
+        return;
     }
-    //----------------------------------------------------------------------------------------------
-	return;
 
 bad:
 	PANIC("Unhandled trap: scause = %s (0x%" PRIx64 "), sepc = 0x%" PRIx64

@@ -20,6 +20,7 @@
 #include <vma.h>
 #include <fs.h>
 
+
 extern char _sstack[], _estack[], _sramdisk[];
 void __switch_to(struct task_struct *prev, struct task_struct *next);
 void ret_from_trap(void);
@@ -33,7 +34,8 @@ extern pgd_t *copy_pgd(pgd_t *old_pgd);
 extern void free_pgd(pgd_t *pgtbl);
 extern void copy_vma(struct mm_struct *to, struct mm_struct *from);
 extern void free_vma(struct mm_struct *mm);
-extern int load_elf_binary(void *file, struct task_struct *task);
+// 确保声明了修改后的 load_elf_binary
+extern int load_elf_binary(const char *path, struct task_struct *task);
 
 int create_pid(void)
 {
@@ -197,17 +199,29 @@ err_release_task:
 
 noreturn void do_exit(int exit_code)
 {
-    // added lab5
-	if (current->wait_comp) {
-		complete(current->wait_comp);
-	}
-	/* Lab2 Task4 */
+    // [Task 3 新增] 1. 保存退出码 (文档要求：将退出码存储在 exit_code 字段中)
+    current->exit_code = exit_code;
+
+    // [保留原有逻辑] Lab5 / Lab2 Task4
+    if (current->wait_comp) {
+        complete(current->wait_comp);
+    }
+
+    // [Task 3 新增] 2. 唤醒父进程 (文档要求：通过 complete() 唤醒等待的父进程)
+    // 对应 sys_wait 中的 wait_for_completion(&current->child_exit_comp)
+    if (current->parent) {
+        complete(&current->parent->child_exit_comp);
+    }
+
+    /* Lab2 Task4 */
     current->state = TASK_DEAD;
-    (void)exit_code;
+    
+    // (void)exit_code; // 这行可以去掉了，因为 exit_code 已经赋值给了 current->exit_code
+
     // 实现进程调度
     schedule();
-	PANIC("should not be here!\n");
-	__builtin_unreachable();
+    PANIC("should not be here!\n");
+    __builtin_unreachable();
 }
 
 // 增加了回收内存管理元数据的逻辑：
@@ -254,12 +268,14 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg)
     return task;
 }
 
-struct task_struct *user_mode_thread(void *file)
+// [修改] 参数类型变更为 const char *path
+struct task_struct *user_mode_thread(const char *path)
 {
     struct task_struct *tsk_new = copy_process(current);
     if (!tsk_new) return NULL;
 
-    load_elf_binary(file, tsk_new);
+    // [修改] 传入路径
+    load_elf_binary(path, tsk_new);
 
     tsk_new->thread.ra = (uint64_t)ret_from_trap; 
     tsk_new->thread.sp = (uint64_t)task_pt_regs(tsk_new);

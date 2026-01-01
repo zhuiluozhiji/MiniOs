@@ -57,7 +57,6 @@ noreturn void start_kernel(void)
 	// 触发一次软件中断
 	csr_set(0x144, SIP_SSIP);
 
-
 	/* Lab1 Task3 */
 
 	uint64_t num_loops = 10000;
@@ -84,6 +83,8 @@ noreturn void start_kernel(void)
 	reinit_completion(&common_comp);
 #endif
 
+    // [Task 3 修改] 移除旧的 ramdisk 加载逻辑，改为从文件系统加载
+    /*
 	if (strcmp((char *)_sramdisk, UAPPMAG) != 0) {
 		PANIC("UAPP: bad magic\n");
 	}
@@ -94,17 +95,23 @@ noreturn void start_kernel(void)
 
 	void *app_addr = (void *)app_table + app_offset;
 	app_proc = user_mode_thread(app_addr);
-	app_proc->wait_comp = &common_comp;
-	wait_for_completion(&common_comp);
-	reinit_completion(&common_comp);
+    */
 
+    // 从 FAT32 文件系统启动 nish shell
+    // 注意：这里的 user_mode_thread 需要匹配你在 proc.c 中修改后的签名 (const char *path)
+    struct task_struct *nish = user_mode_thread("/fat32/nish");
+    
+    if (nish) {
+        nish->wait_comp = &common_comp;
+        wait_for_completion(&common_comp);
+        reinit_completion(&common_comp);
+    } else {
+        PANIC("Failed to load /fat32/nish. Make sure disk.img is mounted correctly.\n");
+    }
 
 	csr_set(0x104, SIE_STIE); // 使能 S 模式下的定时器中断
 	sbi_set_timer(0);          // 立即触发一次定时器中断
 
-
-
-	
 	// __builtin_unreachable();
 	do_exit(0);
 }

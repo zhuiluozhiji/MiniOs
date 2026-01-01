@@ -198,7 +198,7 @@ struct task_struct *kernel_thread(int (*fn)(void *), void *arg);
  *
  * @file 待加载的用户态程序
  */
-struct task_struct *user_mode_thread(void *file);
+struct task_struct *user_mode_thread(const char *path);
 
 /**
  * @brief 克隆进程

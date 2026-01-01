@@ -16,6 +16,17 @@
 #include <vfs.h>
 
 
+extern int load_elf_binary(const char *path, struct task_struct *task);
+extern void release_task(struct task_struct *task);
+
+// 辅助：从用户态拷贝数据 (如果之前没有定义，请添加)
+static void copy_from_user_safe(void *dst, const void *src, size_t len) {
+    csr_set(sstatus, SSTATUS_SUM);
+    memcpy(dst, src, len);
+    csr_clear(sstatus, SSTATUS_SUM);
+}
+
+
 #define PTE_GET_PA(pte) (((uint64_t)(pte) >> 10) << 12)
 
 // static uint64_t UVA2PA(const void *va)
@@ -321,53 +332,102 @@ long sys_clone(const struct pt_regs *regs)
 
 long sys_execve(const struct pt_regs *regs)
 {
-	(void)regs;
 	/* Bonus A */
+    const char *path = (const char *)regs->a0;
+
+    // 1. 将 path 拷贝到内核缓冲区
+    char kpath[256];
+    // 简单检查指针合法性 (user_address 宏)
+	if (!user_address(path)) return -1;
+	
+    // 手动拷贝或使用辅助函数
+    csr_set(sstatus, SSTATUS_SUM);
+    char *d = kpath;
+    const char *s = path;
+    int i = 0;
+    while(i < 255) {
+        *d = *s;
+        if(*s == '\0') break;
+        d++; s++; i++;
+    }
+    kpath[255] = '\0';
+    csr_clear(sstatus, SSTATUS_SUM);
+
+    // 2. 加载新程序 (会替换当前进程地址空间)
+    int ret = load_elf_binary(kpath, current);
+    if (ret != 0) return -1;
+
+    // 成功加载后，current 的用户栈和入口地址已被修改，
+    // 返回用户态时将跳转到新程序的 entry。
 	return 0;
+}
+// [辅助函数] 安全地向用户态拷贝数据
+// 请将其放在 sys_wait 之前
+static void copy_to_user_safe(void *dst, const void *src, size_t len) {
+    // 检查地址是否属于用户空间 (可选，增加健壮性)
+    if (!user_address(dst)) {
+        LOG_ERR("copy_to_user_safe: invalid user address %p\n", dst);
+        return;
+    }
+
+    csr_set(sstatus, SSTATUS_SUM); // 允许内核访问用户页
+    memcpy(dst, src, len);
+    csr_clear(sstatus, SSTATUS_SUM); // 恢复保护
 }
 
 long sys_wait(const struct pt_regs *regs)
 {
-	// 没有使用 copy_from_user，你可能需要根据实际情况修改这里
-	int *status_ptr = (int *)regs->a0;
-	long ret_pid;
+    // a0: status 指针 (输出参数)
+    int *status_ptr = (int *)regs->a0;
+    long ret_pid;
 
-	while (1) {
-		bool has_children = false;
-		struct task_struct *child = NULL;
-		struct list_head *pos;
+    while (1) {
+        bool has_children = false;
+        struct task_struct *child = NULL;
+        struct list_head *pos;
 
-		list_for_each(pos, &task_list)
-		{
-			struct task_struct *t =
-				list_entry(pos, struct task_struct, list);
-			if (t->parent == current) {
-				has_children = true;
-				if (t->state == TASK_DEAD) {
-					child = t;
-					break;
-				}
-			}
-		}
+        // 1. 遍历任务链表寻找子进程
+        list_for_each(pos, &task_list)
+        {
+            struct task_struct *t =
+                list_entry(pos, struct task_struct, list);
+            if (t->parent == current) {
+                has_children = true;
+                // 找到一个已经退出的僵尸子进程
+                if (t->state == TASK_DEAD) {
+                    child = t;
+                    break;
+                }
+            }
+        }
 
-		if (child) {
-			ret_pid = child->pid;
-			if (status_ptr != NULL) {
-				*status_ptr = child->exit_code;
-			}
-			release_task(child);
-			return ret_pid;
-		}
+        // 2. 如果找到了僵尸子进程，处理回收
+        if (child) {
+            ret_pid = child->pid;
+            
+            // [修改] 使用安全拷贝函数将 exit_code 写入用户空间
+            if (status_ptr != NULL) {
+                int exit_code = child->exit_code;
+                copy_to_user_safe(status_ptr, &exit_code, sizeof(int));
+            }
+            
+            // 彻底释放子进程资源 (PCB, 栈等)
+            release_task(child);
+            return ret_pid;
+        }
 
-		if (!has_children) {
-			LOG_DEBUG("no child processes\n");
-			return -1;
-		}
+        // 3. 如果没有子进程，返回错误
+        if (!has_children) {
+            LOG_DEBUG("no child processes\n");
+            return -1;
+        }
 
-		wait_for_completion(&current->child_exit_comp);
-	}
+        // 4. 有子进程但都在运行，阻塞等待子进程退出唤醒
+        wait_for_completion(&current->child_exit_comp);
+        
+        // 醒来后重新进入 while(1) 循环再次检查
+    }
 }
-
 long sys_clock_gettime(const struct pt_regs *regs)
 {
 	(void)regs;
